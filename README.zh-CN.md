@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-> 本插件受 **agy-capsule** 启发设计，是为 **Orca** 打造的本地遥测与 Token 用量统计插件，采用 `trusted-worker` + HTML 侧边栏面板 + 实时状态栏胶囊架构。
+> 为 **Orca** 打造的本地遥测与 Token 用量统计插件，采用 `trusted-worker` + HTML 侧边栏面板 + 实时状态栏胶囊架构。
 >
 > 纯本地只读设计：零外网请求、不接触任何凭证与账号信息、不注入或篡改宿主进程。
 
@@ -61,6 +61,10 @@ orca plugin check . --json
 orca plugin inspect . --json
 orca plugin release-entry . --json
 ```
+
+## 致谢
+
+- 遥测展示与功能思路受 [Lumidarin/agy-capsule](https://github.com/Lumidarin/agy-capsule) 启发，本仓库在此基础上面向 Orca 以纯本地只读架构独立实现。
 
 ## 开源协议
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-> Inspired by **agy-capsule** — a local telemetry and token usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + live status bar capsules.
+> A local telemetry and token usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + live status bar capsules.
 >
 > Pure local read-only design: zero outbound network requests, no credential or account access, and no client injection.
 
@@ -61,6 +61,10 @@ orca plugin check . --json
 orca plugin inspect . --json
 orca plugin release-entry . --json
 ```
+
+## Credits
+
+- Telemetry layout and feature concepts were inspired by [Lumidarin/agy-capsule](https://github.com/Lumidarin/agy-capsule), independently reimplemented here as a pure local read-only Orca plugin.
 
 ## License
 
