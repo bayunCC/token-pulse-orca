@@ -1,7 +1,9 @@
 # AI Chat Capsule (`ai-chat-capsule`)
 
-An `agy-capsule`-inspired local telemetry and usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + live status bar capsules.
+**English** | [简体中文](README.zh-CN.md)
 
+> Inspired by **agy-capsule** — a local telemetry and token usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + live status bar capsules.
+>
 > Pure local read-only design: zero outbound network requests, no credential or account access, and no client injection.
 
 ## Features
@@ -40,7 +42,7 @@ An `agy-capsule`-inspired local telemetry and usage analytics plugin for **Orca*
 
 ## Install from Git
 
-Install directly in Orca once pushed to a Git repository:
+Install directly in Orca:
 
 ```bash
 orca plugin install bayunCC/ai-chat-capsule
