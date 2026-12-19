@@ -1,0 +1,276 @@
+export const I18N = {
+  'zh-CN': {
+    tabStats: '统计',
+    tabSettings: '设置',
+    refresh: '刷新',
+    rescan: '重新扫描全部历史',
+    autoFollow: '自动跟随当前激活标签页',
+    activeTabTag: '当前标签',
+    activeWsTag: '当前工作区',
+    noSession: '暂无可读取的对话数据，发起对话后将自动显示。',
+    cache: 'cache',
+    used: 'used',
+    compSuffix: 'comp',
+    turn0: 'turn0',
+    read: 'read',
+    think: 'think',
+    write: 'write',
+    turn0Tip: '当前周期起始基线（系统提示词与初始历史）。',
+    readTip: '对话新增输入（用户消息、读取文件与工具结果）。',
+    thinkTip: '留在当前上下文中的累计思考输出。',
+    writeTip: '留在当前上下文中的累计回复与工具调用。',
+    speed: 'Speed',
+    ttft: 'TTFT',
+    stream: 'Stream',
+    duration: 'Total',
+    avgSpeed: 'Session avg',
+    decodeSpeed: 'Stream speed',
+    avgTtft: 'Avg TTFT',
+    minMaxTtft: 'Min / Max TTFT',
+    latestOut: 'Latest output',
+    replyTok: 'Reply / Tools',
+    thinkTok: 'Thinking',
+    turnWall: 'Turn duration',
+    turnReqs: 'Turn req(s)',
+    rwTotalShort: 'R:W',
+    rwNewShort: 'New R:W',
+    rwOutShort: 'Reply:Think',
+    totalRead: 'Total Read',
+    totalWrite: 'Total Write',
+    uncachedIn: 'Uncached',
+    cacheRead: 'Cache read',
+    cacheWrite: 'Cache write',
+    output: 'Output',
+    cachePct: 'Cache hit',
+    cacheFresh: 'Fresh',
+    cacheWarn: 'Expiring',
+    cacheCold: 'Cold',
+    lastActive: 'Idle age',
+    cacheMisses: 'Cache misses',
+    tokenActivity: 'token activity',
+    scopeTip: '统计本机对话的真实 API Token 用量（含缓存读取），按本机时区与周一为每周起点划分。',
+    daily: 'daily',
+    weekly: 'weekly',
+    today: 'today',
+    thisWeek: 'this week',
+    thisMonth: 'this month',
+    allTime: 'all time',
+    since: 'Since {date}',
+    requests: '{n} request(s)',
+    less: 'less',
+    more: 'more',
+    usageByModel: 'usage by model',
+    day: 'day',
+    week: 'week',
+    month: 'month',
+    otherModels: 'Other models',
+    unknownModel: 'Unknown model',
+    defaultTier: '默认',
+    noUsage: '暂无用量记录。',
+    filterAll: '全部',
+    filterOrca: 'Orca',
+    exportCsv: '导出 CSV',
+    exportJson: '导出 JSON',
+    settingDisplay: '显示与状态栏胶囊',
+    settingSources: '遥测数据源',
+    settingThresholds: '阈值与轮询',
+    languageLabel: '界面语言',
+    langAuto: '跟随 Orca',
+    statusCtxLabel: '状态栏显示 Cache 胶囊',
+    statusPerfLabel: '状态栏显示 Speed / TTFT 胶囊',
+    statusDailyLabel: '状态栏显示 Today 用量',
+    srcAgyOrca: 'Orca Antigravity 对话',
+    srcAgyIde: 'Antigravity IDE / CLI 历史',
+    srcCodex: 'Orca Codex 对话',
+    srcClaude: 'Orca Claude Code 对话',
+    keepDeleted: '保留已删除或归档对话的统计',
+    ctxWarnPct: 'Context 提醒阈值 (%)',
+    ctxCritPct: 'Context 过载阈值 (%)',
+    cacheWarnMin: 'Cache 变黄时间 (分钟)',
+    cacheColdMin: 'Cache 冷却时间 (分钟)',
+    pollSec: '后台扫描间隔 (秒)',
+    errTitle: 'Request failed',
+    retryPrefix: 'Retry ×{n}',
+    retryingHeading: 'Retrying ×{n}',
+    retryingDetail: '模型正在多次重试响应，可能存在网络波动或接口限流。',
+    waitingHeading: 'Waiting {sec}s',
+    waitingDetail: '当前 Turn 已等待模型响应 {sec}s，可能正在排队中。',
+    error_network_error: 'Disconnected',
+    detail_network_error: '模型连接断开（无法连上或连接重置），请检查网络、代理后重试。',
+    error_request_timeout: 'Timeout',
+    detail_request_timeout: '模型请求超时，请检查连接或稍后重试。',
+    error_rate_limited: '429 Rate limited',
+    detail_rate_limited: '请求触发限流，请稍候重试。',
+    error_quota_exhausted: 'Quota exhausted',
+    detail_quota_exhausted: '额度已耗尽，可切换其他模型或等待额度重置。',
+    error_service_unavailable: 'Service unavailable',
+    detail_service_unavailable: '服务端暂时过载或不可用，请稍后重试。',
+    error_auth_error: 'Auth error',
+    detail_auth_error: '鉴权或权限校验失败，请检查登录态与账号权限。',
+    error_unknown: 'Request failed',
+    detail_unknown: '模型请求失败，未返回明确分类错误。',
+    retryAfter: '服务端建议等待：',
+  },
+  en: {
+    tabStats: 'Statistics',
+    tabSettings: 'Settings',
+    refresh: 'Refresh',
+    rescan: 'Rescan all history',
+    autoFollow: 'Auto-follow active tab',
+    activeTabTag: 'Active',
+    activeWsTag: 'Focused',
+    noSession: 'No local conversation detected yet.',
+    cache: 'cache',
+    used: 'used',
+    compSuffix: 'comp',
+    turn0: 'turn0',
+    read: 'read',
+    think: 'think',
+    write: 'write',
+    turn0Tip: 'Starting baseline for this context cycle.',
+    readTip: 'Added context input (user messages, file reads, tool outputs).',
+    thinkTip: 'Prior model thinking kept in active context.',
+    writeTip: 'Prior model replies & tool calls kept in active context.',
+    speed: 'speed',
+    ttft: 'TTFT',
+    stream: 'stream',
+    duration: 'total',
+    avgSpeed: 'Session avg',
+    decodeSpeed: 'Stream speed',
+    avgTtft: 'Avg TTFT',
+    minMaxTtft: 'Min / Max TTFT',
+    latestOut: 'Latest output',
+    replyTok: 'Reply / Tools',
+    thinkTok: 'Thinking',
+    turnWall: 'Turn duration',
+    turnReqs: 'Turn requests',
+    rwTotalShort: 'R:W',
+    rwNewShort: 'New R:W',
+    rwOutShort: 'Reply:Think',
+    totalRead: 'Total input (Read)',
+    totalWrite: 'Total output (Write)',
+    uncachedIn: 'Uncached',
+    cacheRead: 'Cache read',
+    cacheWrite: 'Cache write',
+    output: 'Output',
+    cachePct: 'Cache hit',
+    cacheFresh: 'Fresh',
+    cacheWarn: 'Expiring',
+    cacheCold: 'Likely cold',
+    lastActive: 'Idle age',
+    cacheMisses: 'Cache misses',
+    tokenActivity: 'token activity',
+    scopeTip: 'Local conversations: uncached input, cache reads, cache writes and output. Days follow local time; weeks start Monday.',
+    daily: 'daily',
+    weekly: 'weekly',
+    today: 'today',
+    thisWeek: 'this week',
+    thisMonth: 'this month',
+    allTime: 'all time',
+    since: 'Since {date}',
+    requests: '{n} request(s)',
+    less: 'less',
+    more: 'more',
+    usageByModel: 'usage by model',
+    day: 'day',
+    week: 'week',
+    month: 'month',
+    otherModels: 'Other models',
+    unknownModel: 'Unknown model',
+    defaultTier: 'Default',
+    noUsage: 'No usage recorded yet.',
+    filterAll: 'All',
+    filterOrca: 'Orca',
+    exportCsv: 'Export CSV',
+    exportJson: 'Export JSON',
+    settingDisplay: 'Display & Status Bar',
+    settingSources: 'Telemetry Sources',
+    settingThresholds: 'Thresholds & Polling',
+    languageLabel: 'Language',
+    langAuto: 'Follow Orca',
+    statusCtxLabel: 'Status bar: Cache capsule',
+    statusPerfLabel: 'Status bar: Speed / TTFT capsule',
+    statusDailyLabel: 'Status bar: Today usage',
+    srcAgyOrca: 'Orca Antigravity sessions',
+    srcAgyIde: 'Antigravity IDE / CLI history',
+    srcCodex: 'Orca Codex sessions',
+    srcClaude: 'Orca Claude Code sessions',
+    keepDeleted: 'Retain usage from deleted/archived chats',
+    ctxWarnPct: 'Context warning (%)',
+    ctxCritPct: 'Context overload (%)',
+    cacheWarnMin: 'Cache warning (min)',
+    cacheColdMin: 'Cache cold (min)',
+    pollSec: 'Scan interval (sec)',
+    errTitle: 'Request error',
+    retryPrefix: 'Retry ×{n}',
+    retryingHeading: 'Retrying ×{n}',
+    retryingDetail: 'Retrying model request repeatedly due to network instability or queue pressure.',
+    waitingHeading: 'Waiting {sec}s',
+    waitingDetail: 'Waiting {sec}s for model response in active turn.',
+    error_network_error: 'Disconnected',
+    detail_network_error: 'The connection to the model failed. Check network/proxy and retry.',
+    error_request_timeout: 'Timeout',
+    detail_request_timeout: 'The model request timed out. Wait or retry.',
+    error_rate_limited: '429 Rate limited',
+    detail_rate_limited: 'The request was rate limited. Wait and retry.',
+    error_quota_exhausted: 'Quota exhausted',
+    detail_quota_exhausted: 'Model quota exhausted. Switch model or wait for reset.',
+    error_service_unavailable: 'Service unavailable',
+    detail_service_unavailable: 'The model service is temporarily overloaded or unavailable.',
+    error_auth_error: 'Auth error',
+    detail_auth_error: 'Authentication or permission check failed.',
+    error_unknown: 'Request failed',
+    detail_unknown: 'The model request failed without a recognized error class.',
+    retryAfter: 'Retry after:',
+  },
+}
+
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function fmtTokens(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  const n = Math.max(0, Number(value))
+  if (n < 1000) return String(Math.round(n))
+  const k = Math.round(n / 100) / 10
+  if (k < 100) return k.toFixed(1) + 'K'
+  const kInt = Math.round(n / 1000)
+  if (kInt < 1000) return kInt + 'K'
+  const m = Math.round(n / 100000) / 10
+  if (m < 1000) return (m >= 100 ? Math.round(n / 1000000) : m.toFixed(1)) + 'M'
+  return (Math.round(n / 100000000) / 10).toFixed(1) + 'B'
+}
+
+export function fmtExact(value) {
+  return Math.round(Number(value) || 0).toLocaleString('en-US')
+}
+
+export function fmtPct(value, decimals = 1) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  return Number(value).toFixed(decimals) + '%'
+}
+
+export function fmtSec(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
+  const s = Number(value)
+  if (s < 1) return `${Math.round(s * 1000)}ms`
+  if (s < 60) return `${s.toFixed(2)}s`
+  const m = Math.floor(s / 60)
+  return `${m}m ${Math.round(s % 60)}s`
+}
+
+export function fmtAge(lastMs) {
+  if (!lastMs || !Number.isFinite(lastMs)) return '—'
+  const sec = Math.max(0, Math.floor((Date.now() - lastMs) / 1000))
+  if (sec < 60) return `${sec}s`
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}m`
+  const hr = Math.floor(min / 60)
+  return `${hr}h${min % 60 ? `${min % 60}m` : ''}`
+}

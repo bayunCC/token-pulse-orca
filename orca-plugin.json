@@ -1,0 +1,200 @@
+{
+  "manifestVersion": 2,
+  "id": "ai-chat-capsule",
+  "name": "AI Chat Capsule",
+  "version": "0.1.0",
+  "description": "Real-time context window, cache hit ratio, token speed, TTFT, read/write ratio, and daily per-model token usage monitor for Orca.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "capsule",
+        "title": "Token Capsule",
+        "icon": "gauge",
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "capsule-context",
+        "text": "Cache --",
+        "icon": "gauge",
+        "tone": "neutral",
+        "tooltip": "AI Chat Capsule: Cache hit ratio, compaction count & session total tokens",
+        "alignment": "right",
+        "command": "toggleSidebar"
+      },
+      {
+        "id": "capsule-perf",
+        "text": "-- tok/s · TTFT --",
+        "icon": "zap",
+        "tone": "neutral",
+        "tooltip": "AI Chat Capsule: Token speed, TTFT & connection alerts",
+        "alignment": "right",
+        "command": "toggleSidebar"
+      },
+      {
+        "id": "capsule-daily",
+        "text": "Today --",
+        "icon": "bar-chart-3",
+        "tone": "neutral",
+        "tooltip": "AI Chat Capsule: Today's token usage by model",
+        "alignment": "right",
+        "command": "toggleSidebar"
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggleSidebar",
+        "title": "AI Chat Capsule: Toggle Right Sidebar",
+        "action": "sidebar.right.toggle"
+      },
+      {
+        "id": "refreshTelemetry",
+        "title": "AI Chat Capsule: Refresh Telemetry"
+      },
+      {
+        "id": "rescanUsageHistory",
+        "title": "AI Chat Capsule: Rescan All Usage History"
+      }
+    ],
+    "events": [
+      { "on": "workspace.changed" },
+      { "on": "agent.status.changed" }
+    ],
+    "keybindings": [
+      {
+        "command": "refreshTelemetry",
+        "key": "Mod+Shift+U",
+        "when": "global"
+      }
+    ],
+    "settings": [
+      {
+        "key": "language",
+        "title": "Display Language / 显示语言",
+        "description": "Language for the Token Capsule panel and status bar labels.",
+        "type": "string",
+        "default": "auto",
+        "enum": ["auto", "zh-CN", "en"],
+        "enumLabels": ["Follow Orca / 跟随 Orca", "简体中文", "English"]
+      },
+      {
+        "key": "showStatusContext",
+        "title": "Status bar: Cache capsule",
+        "description": "Show latest/session cache hit ratio, compaction count, and total session tokens in the status bar (color reflects cache freshness and errors).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "showStatusPerf",
+        "title": "Status bar: Speed & TTFT capsule",
+        "description": "Show latest token speed, TTFT, and disconnect/retry alerts in the status bar.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "showStatusDaily",
+        "title": "Status bar: Today's usage capsule",
+        "description": "Show today's total token usage across models in the status bar.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "includeAgyOrca",
+        "title": "Source: Orca Antigravity sessions",
+        "description": "Scan Orca's local Antigravity conversation databases (agy-sessions).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "includeAgyIde",
+        "title": "Source: Antigravity IDE/CLI history",
+        "description": "Also scan external ~/.gemini/antigravity and ~/.gemini/antigravity-cli conversations (off by default in Orca-only mode).",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "includeCodex",
+        "title": "Source: Orca Codex sessions",
+        "description": "Scan Orca-launched Codex JSONL logs only (excludes external standalone CLI logs and credentials).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "includeClaude",
+        "title": "Source: Orca Claude Code sessions",
+        "description": "Scan Orca-launched Claude Code JSONL logs (~/.claude/projects) only (excludes external standalone CLI logs).",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "keepDeletedHistory",
+        "title": "Keep deleted/archived usage history",
+        "description": "Retain recorded daily per-model token totals in plugin storage even after a conversation file is deleted.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "contextWarnPct",
+        "title": "Context warning threshold (%)",
+        "description": "Highlight context usage warnings in the panel when usage reaches this percentage.",
+        "type": "integer",
+        "default": 75,
+        "minimum": 1,
+        "maximum": 98
+      },
+      {
+        "key": "contextCriticalPct",
+        "title": "Context critical threshold (%)",
+        "description": "Highlight critical context usage in the panel when usage reaches this percentage.",
+        "type": "integer",
+        "default": 90,
+        "minimum": 2,
+        "maximum": 99
+      },
+      {
+        "key": "cacheWarnMin",
+        "title": "Cache expiry warning (minutes)",
+        "description": "Warn when idle time since last step reaches this many minutes.",
+        "type": "integer",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 998
+      },
+      {
+        "key": "cacheColdMin",
+        "title": "Cache expiry cold threshold (minutes)",
+        "description": "Mark cache as likely cold when idle time reaches this many minutes.",
+        "type": "integer",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 999
+      },
+      {
+        "key": "pollIntervalSec",
+        "title": "Background refresh interval (seconds)",
+        "description": "How often the worker checks local telemetry files for updates.",
+        "type": "integer",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 60
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" },
+    { "kind": "history:read" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" }
+  ]
+}
