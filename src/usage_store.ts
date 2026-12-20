@@ -312,3 +312,35 @@ export function computeTodayTotal(summary: UsageSummaryPayload, today = localDay
   if (row) mergeBucketInto(bucket, row)
   return bucket
 }
+
+function localWeekStart(day: string): string {
+  const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))))
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  const y = d.getUTCFullYear()
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(d.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+
+export function computePeriodTotals(
+  summary: UsageSummaryPayload,
+  today = localDay(),
+): { today: UsageBucket; week: UsageBucket; month: UsageBucket; all: UsageBucket } {
+  const wk = localWeekStart(today)
+  const mo = today.slice(0, 7)
+  const buckets = {
+    today: emptyBucket(),
+    week: emptyBucket(),
+    month: emptyBucket(),
+    all: emptyBucket(),
+  }
+  if (summary.undated) mergeBucketInto(buckets.all, summary.undated)
+  for (const row of summary.days) {
+    mergeBucketInto(buckets.all, row)
+    if (row.date > today) continue
+    if (row.date === today) mergeBucketInto(buckets.today, row)
+    if (row.date >= wk) mergeBucketInto(buckets.week, row)
+    if (row.date.slice(0, 7) === mo) mergeBucketInto(buckets.month, row)
+  }
+  return buckets
+}

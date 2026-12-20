@@ -1,16 +1,27 @@
 import type { JsonValue } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { formatCompactTokens, localDay } from './model_names.ts'
+import { localDay } from './model_names.ts'
 import type {
   ActiveSessionSnapshot,
-  CapsuleDashboardState,
-  CapsuleSettings,
+  PulseDashboardState,
+  PulseSettings,
   ProviderKind,
   SessionSummaryItem,
   SourceFilter,
-  UsageBucket,
-  UsageSummaryPayload,
 } from './protocol.ts'
+import {
+  buildStatusBarItems,
+  buildStatusBarPreviews,
+  DEFAULT_STATUS_ELEMENTS,
+  parseElementList,
+  serializeElementList,
+  STATUS_ELEMENT_CATALOG,
+  STATUS_ELEMENT_PRESETS,
+  type ContextToneMode,
+  type StatusIcon,
+  type StatusSeparator,
+  type StatusTone,
+} from './status_elements.ts'
 import {
   discoverSourceFiles,
   getFileStamp,
@@ -23,18 +34,23 @@ import {
   type DiscoveredSourceFile,
   type SourceRoots,
 } from './sources.ts'
-import { computeTodayTotal, UsageLedgerStore } from './usage_store.ts'
+import { UsageLedgerStore } from './usage_store.ts'
 
 const STORAGE_LEDGER_KEY = 'daily_usage_ledger_v2'
 const STORAGE_PINNED_SESSION_KEY = 'pinned_session_id'
 const STORAGE_SOURCE_FILTER_KEY = 'source_filter'
 const PERSIST_THROTTLE_MS = 30_000
 
-export const DEFAULT_SETTINGS: CapsuleSettings = {
+export const DEFAULT_SETTINGS: PulseSettings = {
   language: 'auto',
   showStatusContext: true,
   showStatusPerf: true,
   showStatusDaily: true,
+  statusContextElements: serializeElementList(DEFAULT_STATUS_ELEMENTS.context),
+  statusPerfElements: serializeElementList(DEFAULT_STATUS_ELEMENTS.perf),
+  statusDailyElements: serializeElementList(DEFAULT_STATUS_ELEMENTS.daily),
+  statusSeparator: 'dot',
+  contextToneMode: 'cache',
   includeAgyOrca: true,
   includeAgyIde: false,
   includeCodex: true,
@@ -47,13 +63,24 @@ export const DEFAULT_SETTINGS: CapsuleSettings = {
   pollIntervalSec: 3,
 }
 
+const VALID_SEPARATORS = new Set<StatusSeparator>(['dot', 'pipe', 'slash', 'space'])
+const VALID_TONE_MODES = new Set<ContextToneMode>(['cache', 'none'])
+
 function clampInt(raw: unknown, fallback: number, min: number, max: number): number {
   const n = Number(raw)
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback
 }
 
-export function normalizeSettings(raw: Record<string, unknown> = {}): CapsuleSettings {
+export function normalizeSettings(raw: Record<string, unknown> = {}): PulseSettings {
   const lang = raw.language === 'zh-CN' || raw.language === 'en' ? raw.language : 'auto'
+  const statusSeparator: StatusSeparator =
+    typeof raw.statusSeparator === 'string' && VALID_SEPARATORS.has(raw.statusSeparator as StatusSeparator)
+      ? (raw.statusSeparator as StatusSeparator)
+      : DEFAULT_SETTINGS.statusSeparator
+  const contextToneMode: ContextToneMode =
+    typeof raw.contextToneMode === 'string' && VALID_TONE_MODES.has(raw.contextToneMode as ContextToneMode)
+      ? (raw.contextToneMode as ContextToneMode)
+      : DEFAULT_SETTINGS.contextToneMode
   const contextWarnPct = clampInt(raw.contextWarnPct, DEFAULT_SETTINGS.contextWarnPct, 1, 98)
   const contextCriticalPct = Math.max(
     contextWarnPct + 1,
@@ -70,6 +97,11 @@ export function normalizeSettings(raw: Record<string, unknown> = {}): CapsuleSet
     showStatusContext: bool(raw.showStatusContext, DEFAULT_SETTINGS.showStatusContext),
     showStatusPerf: bool(raw.showStatusPerf, DEFAULT_SETTINGS.showStatusPerf),
     showStatusDaily: bool(raw.showStatusDaily, DEFAULT_SETTINGS.showStatusDaily),
+    statusContextElements: serializeElementList(parseElementList(raw.statusContextElements, 'context')),
+    statusPerfElements: serializeElementList(parseElementList(raw.statusPerfElements, 'perf')),
+    statusDailyElements: serializeElementList(parseElementList(raw.statusDailyElements, 'daily')),
+    statusSeparator,
+    contextToneMode,
     includeAgyOrca: bool(raw.includeAgyOrca, DEFAULT_SETTINGS.includeAgyOrca),
     includeAgyIde: bool(raw.includeAgyIde, DEFAULT_SETTINGS.includeAgyIde),
     includeCodex: bool(raw.includeCodex, DEFAULT_SETTINGS.includeCodex),
@@ -110,7 +142,7 @@ function matchWorkspaceByPath<T extends { path: string }>(pathKey: string, byPat
   return best
 }
 
-function resolveLocale(settings: CapsuleSettings): 'zh-CN' | 'en' {
+function resolveLocale(settings: PulseSettings): 'zh-CN' | 'en' {
   if (settings.language === 'zh-CN' || settings.language === 'en') return settings.language
   try {
     const sys = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
@@ -131,14 +163,14 @@ type CachedSnapshot = {
   snapshot: ActiveSessionSnapshot
 }
 
-export class CapsuleWorkerService {
+export class PulseWorkerService {
   private readonly orca: OrcaWorkerApi
   private readonly roots: SourceRoots
   private readonly enableTimer: boolean
   private readonly ledger = new UsageLedgerStore()
   private readonly snapshotCache = new Map<string, CachedSnapshot>()
 
-  private settings: CapsuleSettings = { ...DEFAULT_SETTINGS }
+  private settings: PulseSettings = { ...DEFAULT_SETTINGS }
   private pinnedSessionId: string | null = null
   private sourceFilter: SourceFilter = 'all'
   private focusedWorkspace: { workspaceId: string | null; displayName: string | null; branch: string | null } = {
@@ -150,12 +182,12 @@ export class CapsuleWorkerService {
   private activeAgentSessionIds = new Set<string>()
   private lastPersistedAt = 0
   private lastStatusPayloads = new Map<string, string>()
-  private lastState: CapsuleDashboardState | null = null
+  private lastState: PulseDashboardState | null = null
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private tabPollTimer: ReturnType<typeof setInterval> | null = null
   private lastProfileStamp = ''
   private lastObservedTabEntityId: string | null = null
-  private refreshInFlight: Promise<CapsuleDashboardState> | null = null
+  private refreshInFlight: Promise<PulseDashboardState> | null = null
   private disposables: { dispose(): void }[] = []
   private disposed = false
 
@@ -321,13 +353,13 @@ export class CapsuleWorkerService {
             }
           }
           return {
-            filename: `ai-chat-usage-${stamp}.csv`,
+            filename: `orca-token-pulse-usage-${stamp}.csv`,
             mimeType: 'text/csv;charset=utf-8',
             data: rows.join('\n') + '\n',
           }
         }
         return {
-          filename: `ai-chat-usage-${stamp}.json`,
+          filename: `orca-token-pulse-usage-${stamp}.json`,
           mimeType: 'application/json;charset=utf-8',
           data: JSON.stringify(summary, null, 2) + '\n',
         }
@@ -427,7 +459,7 @@ export class CapsuleWorkerService {
     }
   }
 
-  async refresh(options: { forceRescan?: boolean; pushToPanels?: boolean } = {}): Promise<CapsuleDashboardState> {
+  async refresh(options: { forceRescan?: boolean; pushToPanels?: boolean } = {}): Promise<PulseDashboardState> {
     if (this.refreshInFlight && !options.forceRescan) {
       return this.refreshInFlight
     }
@@ -438,7 +470,7 @@ export class CapsuleWorkerService {
     return run
   }
 
-  private async runRefresh(options: { forceRescan?: boolean; pushToPanels?: boolean }): Promise<CapsuleDashboardState> {
+  private async runRefresh(options: { forceRescan?: boolean; pushToPanels?: boolean }): Promise<PulseDashboardState> {
     const startMs = Date.now()
     const domainSessions = readOrcaDomainSessions(this.roots.orcaDataDir)
     const domainByNativeId = new Map(
@@ -632,7 +664,13 @@ export class CapsuleWorkerService {
       isActiveWorkspace,
     }))
 
-    const state: CapsuleDashboardState = {
+    const nowMs = Date.now()
+    const statusPreviews = buildStatusBarPreviews(
+      { activeSession: resolved, usage, settings: this.settings },
+      nowMs,
+    )
+
+    const state: PulseDashboardState = {
       locale,
       focusedWorkspace: this.focusedWorkspace,
       pinnedSessionId: this.pinnedSessionId,
@@ -641,11 +679,16 @@ export class CapsuleWorkerService {
       sessions,
       usage,
       settings: this.settings,
-      lastScanMs: Date.now() - startMs,
+      statusBar: {
+        previews: statusPreviews,
+        catalog: STATUS_ELEMENT_CATALOG,
+        presets: STATUS_ELEMENT_PRESETS,
+      },
+      lastScanMs: nowMs - startMs,
     }
 
     this.lastState = state
-    await this.updateStatusBar(state)
+    await this.updateStatusBar(state, nowMs)
     await this.persistLedger(false)
 
     if (options.pushToPanels && !this.disposed) {
@@ -735,163 +778,26 @@ export class CapsuleWorkerService {
     }
   }
 
-  private async updateStatusBar(state: CapsuleDashboardState): Promise<void> {
-    const active = state.activeSession
-
-    const err = active?.requestError
-    const errKind = err?.kind || 'none'
-    const isErrAlert = Boolean(
-      err && ['network_error', 'request_timeout', 'rate_limited', 'quota_exhausted', 'service_unavailable', 'auth_error', 'unknown'].includes(errKind),
-    )
-    const isMultiRetry = Boolean(err && !isErrAlert && err.retryCount >= 2)
-    const waitSec =
-      active?.turnMetrics?.state === 'running' && active.turnMetrics.waitingSinceMs
-        ? Math.max(0, Math.floor((Date.now() - active.turnMetrics.waitingSinceMs) / 1000))
-        : 0
-    const isSlowWait = !isErrAlert && !isMultiRetry && waitSec >= 25
-
-    // 1. Cache, compaction count & session total token capsule (color reflects cooling/alert state)
-    if (!this.settings.showStatusContext) {
-      await this.pushStatusItem('capsule-context', { visible: false })
-    } else if (!active || active.context.contextTokens <= 0) {
-      await this.pushStatusItem('capsule-context', {
-        visible: true,
-        icon: 'gauge',
-        text: 'Cache --',
-        tone: isErrAlert ? 'danger' : isMultiRetry ? 'warning' : 'neutral',
-        tooltip: 'No active Cache telemetry',
-      })
-    } else {
-      const ctx = active.context
-      const hasStepTime = active.lastStepEpochMs > 0
-      const ageSec = hasStepTime ? Math.max(0, Math.floor((Date.now() - active.lastStepEpochMs) / 1000)) : 0
-      const ageMin = Math.floor(ageSec / 60)
-      const isStale = hasStepTime && ageMin >= Math.max(60, this.settings.cacheColdMin + 30)
-      const isCold = hasStepTime && !isStale && ageSec >= this.settings.cacheColdMin * 60
-      const isWarn = hasStepTime && !isStale && ageSec >= this.settings.cacheWarnMin * 60
-
-      let tone: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' = hasStepTime && !isStale ? 'success' : 'neutral'
-      if (isErrAlert || isCold) {
-        tone = 'danger'
-      } else if (isWarn || isMultiRetry) {
-        tone = 'warning'
-      }
-
-      const latestPct = active.ratios.latestCacheHitPct
-      const sessPct = active.ratios.sessionCacheHitPct
-      const latestStr = latestPct !== null ? `${Math.round(latestPct)}%` : '--'
-      const sessStr = sessPct !== null ? `${Math.round(sessPct)}%` : '--'
-      const cacheRatio =
-        latestPct !== null && sessPct !== null
-          ? `${latestStr}/${sessStr}`
-          : latestPct !== null || sessPct !== null
-            ? `${Math.round((latestPct ?? sessPct)!)}%`
-            : '--'
-      const sessionTotalTok = active.ratios.totalRead + active.ratios.totalWrite
-      const tokStr = formatCompactTokens(sessionTotalTok)
-      const cacheState = !hasStepTime || isStale ? '' : isCold ? 'Cold' : isWarn ? 'Expiring' : 'Fresh'
-
-      await this.pushStatusItem('capsule-context', {
-        visible: true,
-        icon: 'gauge',
-        text: `${cacheRatio} · C${ctx.compactionCount} · Tok ${tokStr}`,
-        tone,
-        tooltip: `Cache ${latestStr} / Sess ${sessStr}${cacheState ? ` (${cacheState})` : ''} | Compact ${ctx.compactionCount} | Tok ${tokStr}`,
-      })
-    }
-
-    // 2. Speed, TTFT & Connection/Retry alert capsule
-    if (!this.settings.showStatusPerf) {
-      await this.pushStatusItem('capsule-perf', { visible: false })
-    } else if (!active) {
-      await this.pushStatusItem('capsule-perf', {
-        visible: true,
-        icon: 'zap',
-        text: `-- tok/s · TTFT --`,
-        tone: 'neutral',
-        tooltip: 'No Speed / TTFT telemetry',
-      })
-    } else {
-      const gen = active.generation
-      const tpsStr = gen.tps !== null ? `${Math.round(gen.tps)} tok/s` : '— tok/s'
-      const ttftStr = gen.ttft !== null ? `${gen.ttft.toFixed(1)}s` : '—'
-      const avgTpsStr = active.avgTps !== null ? `${Math.round(active.avgTps)}/s` : '—'
-      const decTpsStr = gen.decodeTps !== null ? `${Math.round(gen.decodeTps)}/s` : '—'
-      const streamStr = gen.streaming !== null ? `${gen.streaming.toFixed(1)}s` : '—'
-      const durStr = gen.duration !== null ? `${gen.duration.toFixed(1)}s` : '—'
-
-      if (isErrAlert && err) {
-        const shortLabel: Record<string, string> = {
-          network_error: 'Disconnected',
-          request_timeout: 'Timeout',
-          rate_limited: err.retryAfter ? `429 Retry ${err.retryAfter}` : 'Rate limited',
-          quota_exhausted: 'Quota full',
-          service_unavailable: 'Unavailable',
-          auth_error: 'Auth error',
-          unknown: 'Req failed',
-        }
-        const label = shortLabel[err.kind] || 'Req failed'
-        const retryTag = err.retryCount > 0 ? ` ×${err.retryCount}` : ''
-        const diag = err.raw ? err.raw.slice(0, 72) : `Avg ${avgTpsStr} · TTFT ${ttftStr}`
-        await this.pushStatusItem('capsule-perf', {
-          visible: true,
-          icon: err.kind === 'network_error' ? 'warning' : 'zap',
-          text: `${label}${retryTag}${gen.tps !== null ? ` · ${tpsStr}` : ''}`,
-          tone: 'danger',
-          tooltip: `${label}${err.retryCount > 0 ? ` (Retry ×${err.retryCount})` : ''} | ${diag}`,
-        })
-      } else if (isMultiRetry && err) {
-        await this.pushStatusItem('capsule-perf', {
-          visible: true,
-          icon: 'zap',
-          text: `Retry ×${err.retryCount}${gen.tps !== null ? ` · ${tpsStr}` : ''}`,
-          tone: 'warning',
-          tooltip: `Retrying ×${err.retryCount} | Avg ${avgTpsStr} · TTFT ${ttftStr} · Total ${durStr}`,
-        })
-      } else if (isSlowWait) {
-        await this.pushStatusItem('capsule-perf', {
-          visible: true,
-          icon: 'zap',
-          text: `Wait ${waitSec}s${gen.tps !== null ? ` · ${tpsStr}` : ''}`,
-          tone: 'warning',
-          tooltip: `Waiting ${waitSec}s | Avg ${avgTpsStr} · Decode ${decTpsStr} | TTFT ${ttftStr}`,
-        })
+  private async updateStatusBar(state: PulseDashboardState, nowMs = Date.now()): Promise<void> {
+    const items = buildStatusBarItems(state, nowMs)
+    for (const item of items) {
+      if (!item.visible) {
+        await this.pushStatusItem(item.id, { visible: false })
       } else {
-        await this.pushStatusItem('capsule-perf', {
+        await this.pushStatusItem(item.id, {
           visible: true,
-          icon: 'zap',
-          text: `${tpsStr} · TTFT ${ttftStr}`,
-          tone: 'neutral',
-          tooltip: `Avg ${avgTpsStr} · Decode ${decTpsStr} | TTFT ${ttftStr} · Stream ${streamStr} · Total ${durStr}`,
+          icon: item.icon,
+          text: item.text,
+          tone: item.tone,
+          tooltip: item.tooltip,
         })
       }
-    }
-
-    // 3. Today's usage capsule
-    if (!this.settings.showStatusDaily) {
-      await this.pushStatusItem('capsule-daily', { visible: false })
-    } else {
-      const todayBucket: UsageBucket = computeTodayTotal(state.usage)
-      const todayIn = todayBucket.uncached + todayBucket.cacheRead + todayBucket.cacheWrite
-      const todayTotal = todayIn + todayBucket.output
-      const todayCache = todayIn > 0 ? Math.round((todayBucket.cacheRead / todayIn) * 100) : null
-      const dailyTooltip =
-        todayBucket.requests <= 0
-          ? '0 req(s) today'
-          : `${todayBucket.requests.toLocaleString('en-US')} req(s) | Uncached ${formatCompactTokens(todayBucket.uncached)} · Cache ${formatCompactTokens(todayBucket.cacheRead)} · Output ${formatCompactTokens(todayBucket.output)}`
-      await this.pushStatusItem('capsule-daily', {
-        visible: true,
-        icon: 'bar-chart-3',
-        text: `Today ${formatCompactTokens(todayTotal)}${todayCache !== null ? ` · C:${todayCache}%` : ''}`,
-        tone: 'neutral',
-        tooltip: dailyTooltip,
-      })
     }
   }
 
   private async pushStatusItem(
     id: string,
-    patch: { text?: string; icon?: 'gauge' | 'zap' | 'bar-chart-3'; tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger'; tooltip?: string; visible?: boolean },
+    patch: { text?: string; icon?: StatusIcon; tone?: StatusTone; tooltip?: string; visible?: boolean },
   ): Promise<void> {
     const serialized = JSON.stringify(patch)
     if (this.lastStatusPayloads.get(id) === serialized) return
@@ -926,10 +832,10 @@ export class CapsuleWorkerService {
   }
 }
 
-let activeService: CapsuleWorkerService | null = null
+let activeService: PulseWorkerService | null = null
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
-  const service = new CapsuleWorkerService(orca)
+  const service = new PulseWorkerService(orca)
   activeService = service
   await service.start()
 }

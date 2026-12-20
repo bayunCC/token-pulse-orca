@@ -1,14 +1,23 @@
+import { readFileSync } from 'node:fs'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { splitModelName } from './model_names.ts'
+import { localDay, splitModelName } from './model_names.ts'
 import { parseGenRow, readAgyConversationSnapshot, readAgyConversationUsage } from './pb.ts'
+import type { ActiveSessionSnapshot, UsageSummaryPayload } from './protocol.ts'
 import { discoverSourceFiles, readClaudeSnapshot, readClaudeUsage, readCodexSnapshot, readCodexUsage, resolveSourceRoots } from './sources.ts'
+import {
+  buildStatusBarItems,
+  buildStatusBarPreviews,
+  parseElementList,
+  STATUS_ELEMENT_CATALOG,
+  STATUS_ELEMENT_PRESETS,
+} from './status_elements.ts'
 import { UsageLedgerStore } from './usage_store.ts'
 import * as workerMod from './worker.ts'
-import { CapsuleWorkerService } from './worker.ts'
+import { PulseWorkerService, DEFAULT_SETTINGS, normalizeSettings } from './worker.ts'
 
 // Minimal protobuf wire encoder for deterministic SQLite fixture creation.
 function encodeVarint(value: number): Uint8Array {
@@ -352,7 +361,7 @@ test('worker activates, handles telemetry requests, and stops cleanly with mount
     assert.equal(mounted.refusals.length, 0)
     await mounted.deactivate()
 
-    // Now test CapsuleWorkerService against the isolated fixture roots.
+    // Now test PulseWorkerService against the isolated fixture roots.
     const fakeOrca = {
       api: { major: 1, minor: 10 },
       host: {
@@ -396,7 +405,7 @@ test('worker activates, handles telemetry requests, and stops cleanly with mount
       return {}
     }
 
-    const svc = new CapsuleWorkerService(fakeOrca as never, {
+    const svc = new PulseWorkerService(fakeOrca as never, {
       roots: {
         orcaDataDir,
         agyOrcaDir: join(orcaDataDir, 'agy-sessions'),
@@ -417,9 +426,9 @@ test('worker activates, handles telemetry requests, and stops cleanly with mount
     const statusById = new Map(
       (statusUpdates as { id: string; text?: string; tone?: string; tooltip?: string }[]).map((item) => [item.id, item]),
     )
-    const ctxItem = statusById.get('capsule-context')
-    const perfItem = statusById.get('capsule-perf')
-    const dailyItem = statusById.get('capsule-daily')
+    const ctxItem = statusById.get('pulse-context')
+    const perfItem = statusById.get('pulse-perf')
+    const dailyItem = statusById.get('pulse-daily')
     assert.equal(ctxItem?.text, '75%/75% · C0 · Tok 21.0K')
     assert.equal(/Cache|Fresh|Expiring|Cold|\d+m\b/.test(ctxItem.text), false)
     assert.equal(ctxItem.tone, 'success')
@@ -582,7 +591,7 @@ test('worker detects active chat tab switches within the same workspace', async 
       log() {},
     }
 
-    const svc = new CapsuleWorkerService(fakeOrca as never, {
+    const svc = new PulseWorkerService(fakeOrca as never, {
       roots: {
         orcaDataDir,
         agyOrcaDir: join(orcaDataDir, 'agy-sessions'),
@@ -706,7 +715,7 @@ test('detects network disconnect and retry counts across Antigravity steps and c
       log() {},
     }
 
-    const svc = new CapsuleWorkerService(fakeOrca as never, {
+    const svc = new PulseWorkerService(fakeOrca as never, {
       roots: {
         orcaDataDir,
         agyOrcaDir: join(orcaDataDir, 'agy-sessions'),
@@ -717,7 +726,7 @@ test('detects network disconnect and retry counts across Antigravity steps and c
       enableTimer: false,
     })
     await svc.start()
-    const perfItem = statusUpdates.find((item) => item.id === 'capsule-perf')
+    const perfItem = statusUpdates.find((item) => item.id === 'pulse-perf')
     assert.ok(perfItem?.text?.includes('Disconnected ×3'))
     assert.equal(perfItem.tone, 'danger')
     assert.equal(perfItem.icon, 'warning')
@@ -865,7 +874,7 @@ test('converges usage scanning to Orca sessions only and resolves Codex speed + 
       log() {},
     }
 
-    const svc = new CapsuleWorkerService(fakeOrca as never, {
+    const svc = new PulseWorkerService(fakeOrca as never, {
       roots: {
         orcaDataDir,
         agyOrcaDir: join(orcaDataDir, 'agy-sessions'),
@@ -963,7 +972,7 @@ test('hides cache cooling state and concrete duration on stale multi-day idle se
       log() {},
     }
 
-    const svc = new CapsuleWorkerService(fakeOrca as never, {
+    const svc = new PulseWorkerService(fakeOrca as never, {
       roots: {
         orcaDataDir,
         agyOrcaDir: join(orcaDataDir, 'agy-sessions'),
@@ -974,7 +983,7 @@ test('hides cache cooling state and concrete duration on stale multi-day idle se
       enableTimer: false,
     })
     await svc.start()
-    const cacheItem = statusUpdates.find((item) => item.id === 'capsule-context')
+    const cacheItem = statusUpdates.find((item) => item.id === 'pulse-context')
     assert.equal(cacheItem?.text, '80%/80% · C0 · Tok 10.5K')
     assert.equal(cacheItem?.tone, 'neutral')
     assert.equal(cacheItem?.tooltip, 'Cache 80% / Sess 80% | Compact 0 | Tok 10.5K')
@@ -1101,5 +1110,231 @@ test('parses Orca Claude Code cwd, turn duration, explicit thinking, and disconn
     assert.equal(snapOk.turnMetrics?.duration, 11)
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('status bar atomic elements support fine-grained selection, ordering, separators, tone modes, and stale safety', () => {
+  const nowMs = Date.UTC(2026, 11, 20, 12, 0, 0)
+  const today = localDay(nowMs)
+  const active: ActiveSessionSnapshot = {
+    id: 'agy-orca:s1:prof1',
+    nativeId: 's1',
+    provider: 'antigravity-orca',
+    title: 'Customize bar',
+    workspaceId: 'ws-1',
+    workspaceName: 'ai-chat-capsule',
+    branch: 'feat/custom-bar',
+    model: 'Gemini 4 Hydrogen (High)',
+    updatedAt: nowMs - 30_000,
+    lastStepEpochMs: nowMs - 30_000,
+    cacheMissCount: 2,
+    context: {
+      contextTokens: 160_000,
+      maxContextTokens: 200_000,
+      usedPct: 80,
+      remainingTokens: 40_000,
+      cachedIn: 144_000,
+      uncachedIn: 16_000,
+      turn0Tokens: 20_000,
+      readTokens: 120_000,
+      totalOutputTokens: 15_000,
+      totalThinkingTokens: 5_000,
+      compactionCount: 1,
+      turn0PctOfLimit: 10,
+      readPctOfLimit: 60,
+      thinkPctOfLimit: 2.5,
+      writePctOfLimit: 7.5,
+      turn0PctOfUsed: 12.5,
+      readPctOfUsed: 75,
+      thinkPctOfUsed: 3.1,
+      writePctOfUsed: 9.4,
+    },
+    ratios: {
+      totalRead: 200_000,
+      totalWrite: 20_000,
+      uncachedRead: 40_000,
+      cacheRead: 160_000,
+      cacheWrite: 0,
+      replyTokens: 14_000,
+      thinkingTokens: 6_000,
+      readSharePct: 90.9,
+      writeSharePct: 9.1,
+      readToWriteRatio: 10,
+      uncachedReadSharePct: 66.7,
+      uncachedWriteSharePct: 33.3,
+      uncachedToWriteRatio: 2,
+      replySharePct: 70,
+      thinkingSharePct: 30,
+      sessionCacheHitPct: 80,
+      latestCacheHitPct: 90,
+    },
+    generation: {
+      requestIndex: 4,
+      ttft: 1.5,
+      streaming: 4.5,
+      duration: 6,
+      output: 600,
+      reply: 450,
+      thinking: 150,
+      tps: 100,
+      decodeTps: 133.3,
+    },
+    avgTps: 92,
+    tpsStdDev: 8,
+    avgTtft: 1.8,
+    minTtft: 1.1,
+    maxTtft: 2.4,
+    measuredSpeedRequests: 5,
+    measuredTtftRequests: 5,
+    turnMetrics: {
+      state: 'completed',
+      startedAtMs: nowMs - 45_000,
+      endedAtMs: nowMs - 30_000,
+      duration: 15,
+      requestCount: 3,
+      read: null,
+      cachedRead: null,
+      uncachedRead: null,
+      write: null,
+      thinking: null,
+      waits: [1.5],
+      waitingSinceMs: null,
+    },
+    requestError: { kind: 'none', retryAfter: '', retryCount: 0, raw: '' },
+    recentRequests: [],
+  }
+
+  const usage: UsageSummaryPayload = {
+    sourceFilter: 'all',
+    generatedAt: nowMs,
+    unreadFiles: 0,
+    scannedFiles: 1,
+    days: [
+      {
+        date: today,
+        requests: 4,
+        uncached: 20_000,
+        cacheRead: 80_000,
+        cacheWrite: 1_000,
+        output: 5_000,
+        thinking: 1_000,
+        reply: 4_000,
+        ttftSum: 6,
+        ttftCount: 4,
+        speedOutputSum: 1_000,
+        speedDurationSum: 10,
+        models: [],
+      },
+      {
+        date: '2026-12-01',
+        requests: 2,
+        uncached: 10_000,
+        cacheRead: 30_000,
+        cacheWrite: 0,
+        output: 2_000,
+        thinking: 0,
+        reply: 2_000,
+        ttftSum: 0,
+        ttftCount: 0,
+        speedOutputSum: 0,
+        speedDurationSum: 0,
+        models: [],
+      },
+    ],
+    undated: {
+      requests: 1,
+      uncached: 5_000,
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 1_000,
+      thinking: 0,
+      reply: 1_000,
+      ttftSum: 0,
+      ttftCount: 0,
+      speedOutputSum: 0,
+      speedDurationSum: 0,
+    },
+  }
+
+  // Drop compaction and TTFT; add extra elements & pipe separator; removed context-limit IDs are ignored.
+  const customSettings = normalizeSettings({
+    statusContextElements: 'latestCache,sessionCache,cacheState,idleAge,usedPct,usedTokens,remainingTokens,rwRatio',
+    statusPerfElements: 'alerts,tps,decodeTps,avgTps,stream,duration,latestOut,turnDuration,turnReqs',
+    statusDailyElements: 'todayTotal,todayCachePct,todayRequests,todayCacheWrite,todayRwRatio,todayAvgTps,todayAvgTtft,monthTotal,allTotal',
+    statusSeparator: 'pipe',
+    contextToneMode: 'none',
+  })
+  assert.equal(normalizeSettings({ contextToneMode: 'context' }).contextToneMode, 'cache')
+  assert.deepEqual(parseElementList('usedPct,usedTokens,remainingTokens', 'context'), ['latestCache', 'sessionCache', 'compaction', 'sessionTokens'])
+  const items = buildStatusBarItems({ activeSession: active, usage, settings: customSettings }, nowMs)
+  const [ctxItem, perfItem, dailyItem] = items
+  assert.equal(ctxItem.text, '90%/80% | Fresh | 30s | R:W 10.0:1')
+  assert.equal(ctxItem.tone, 'neutral')
+  assert.equal(perfItem.text, '100 tok/s | Dec 133/s | Avg 92/s | Str 4.5s | Dur 6.0s | Out 600 | Turn 15.0s | 3 req')
+  assert.equal(dailyItem.text, 'Today 106K | C:79% | 4r | CW 1.0K | R:W 20.2:1 | Avg 100/s | TTFT 1.5s | Mo 148K | All 154K')
+
+  // Adjacent order matters: separated or reversed cache percentages render individually.
+  const reversed = normalizeSettings({
+    statusContextElements: 'sessionCache,latestCache,cacheMiss,readTokens,writeTokens,thinkTokens,newRwRatio,model,branch',
+  })
+  const revCtx = buildStatusBarItems({ activeSession: active, usage, settings: reversed }, nowMs)[0]
+  assert.equal(revCtx.text, 'Sess 80% · Cache 90% · Miss 2 · In 200K · Out 20.0K · Thk 6.0K · New 2.0:1 · Gemini 4 Hydrogen (High) · feat/custom-bar')
+
+  // Stale (>=60m) strictly hides both cacheState and idleAge even when explicitly enabled.
+  const staleActive = { ...active, lastStepEpochMs: nowMs - 2 * 3_600_000 }
+  const staleSettings = normalizeSettings({
+    statusContextElements: 'latestCache,cacheState,idleAge,sessionTokens',
+  })
+  const staleCtx = buildStatusBarItems({ activeSession: staleActive, usage, settings: staleSettings }, nowMs)[0]
+  assert.equal(staleCtx.text, 'Cache 90% · Tok 220K')
+  assert.equal(staleCtx.tone, 'neutral')
+
+  // Empty string disables all elements -> hidden, while undefined falls back to defaults.
+  assert.deepEqual(parseElementList('', 'context'), [])
+  assert.deepEqual(parseElementList(undefined, 'perf'), ['alerts', 'tps', 'ttft'])
+  const emptySettings = normalizeSettings({
+    statusContextElements: '',
+    statusPerfElements: 'tps',
+    showStatusContext: false,
+  })
+  assert.equal(emptySettings.statusContextElements, '')
+  const hiddenItems = buildStatusBarItems({ activeSession: active, usage, settings: emptySettings }, nowMs)
+  assert.equal(hiddenItems[0].visible, false)
+  assert.equal(hiddenItems[1].text, '100 tok/s')
+
+  // Previews still compute text when master switch is off (for live preview while configuring).
+  const offCtxSettings = normalizeSettings({ showStatusContext: false })
+  const previews = buildStatusBarPreviews({ activeSession: active, usage, settings: offCtxSettings }, nowMs)
+  assert.equal(previews[0].visible, false)
+  assert.equal(previews[0].text, '90%/80% · C1 · Tok 220K')
+
+  // Disabling alerts hides disconnect label and resets tone to neutral.
+  const errActive = {
+    ...active,
+    requestError: { kind: 'network_error' as const, retryAfter: '', retryCount: 3, raw: 'ECONNRESET' },
+  }
+  const noAlerts = normalizeSettings({ statusPerfElements: 'tps,ttft' })
+  const noAlertPerf = buildStatusBarItems({ activeSession: errActive, usage, settings: noAlerts }, nowMs)[1]
+  assert.equal(noAlertPerf.text, '100 tok/s · TTFT 1.5s')
+  assert.equal(noAlertPerf.tone, 'neutral')
+
+  // No active session only displays placeholders for selected perf elements.
+  const tpsOnly = normalizeSettings({ ...DEFAULT_SETTINGS, statusPerfElements: 'alerts,tps' })
+  const emptyPerf = buildStatusBarItems({ activeSession: null, usage, settings: tpsOnly }, nowMs)[1]
+  assert.equal(emptyPerf.text, '-- tok/s')
+
+  // Guardrail: every catalog element ID and preset ID has both zh-CN and en i18n keys.
+  const i18nSrc = readFileSync(join(process.cwd(), 'panel', 'i18n.js'), 'utf8')
+  for (const group of ['context', 'perf', 'daily'] as const) {
+    for (const meta of STATUS_ELEMENT_CATALOG[group]) {
+      const elMatches = i18nSrc.match(new RegExp(`\\bel_${meta.id}\\s*:`, 'g')) || []
+      const tipMatches = i18nSrc.match(new RegExp(`\\belTip_${meta.id}\\s*:`, 'g')) || []
+      assert.equal(elMatches.length, 2, `Missing i18n label for el_${meta.id}`)
+      assert.equal(tipMatches.length, 2, `Missing i18n tooltip for elTip_${meta.id}`)
+    }
+    for (const preset of STATUS_ELEMENT_PRESETS[group]) {
+      const matches = i18nSrc.match(new RegExp(`\\bpreset_${preset.id}\\s*:`, 'g')) || []
+      assert.equal(matches.length >= 2, true, `Missing i18n label for preset_${preset.id}`)
+    }
   }
 })

@@ -1,13 +1,26 @@
 import type { JsonValue } from 'orca'
+import type {
+  ContextToneMode,
+  StatusBarItemPatch,
+  StatusElementMeta,
+  StatusGroupId,
+  StatusPresetMeta,
+  StatusSeparator,
+} from './status_elements.ts'
 
 export type ProviderKind = 'antigravity-orca' | 'antigravity-ide' | 'codex' | 'claude'
 export type SourceFilter = 'all' | 'orca' | 'antigravity' | 'codex' | 'claude'
 
-export type CapsuleSettings = {
+export type PulseSettings = {
   language: 'auto' | 'zh-CN' | 'en'
   showStatusContext: boolean
   showStatusPerf: boolean
   showStatusDaily: boolean
+  statusContextElements: string
+  statusPerfElements: string
+  statusDailyElements: string
+  statusSeparator: StatusSeparator
+  contextToneMode: ContextToneMode
   includeAgyOrca: boolean
   includeAgyIde: boolean
   includeCodex: boolean
@@ -205,7 +218,7 @@ export type UsageSummaryPayload = {
   undated: UsageBucket
 }
 
-export type CapsuleDashboardState = {
+export type PulseDashboardState = {
   locale: 'zh-CN' | 'en'
   focusedWorkspace: {
     workspaceId: string | null
@@ -217,7 +230,12 @@ export type CapsuleDashboardState = {
   activeSession: ActiveSessionSnapshot | null
   sessions: SessionSummaryItem[]
   usage: UsageSummaryPayload
-  settings: CapsuleSettings
+  settings: PulseSettings
+  statusBar: {
+    previews: StatusBarItemPatch[]
+    catalog: Record<StatusGroupId, StatusElementMeta[]>
+    presets: Record<StatusGroupId, StatusPresetMeta[]>
+  }
   lastScanMs: number
 }
 
@@ -225,19 +243,19 @@ declare module 'orca' {
   interface PluginRequests {
     'telemetry.getState': {
       input: { sourceFilter?: SourceFilter } | undefined
-      output: CapsuleDashboardState
+      output: PulseDashboardState
     }
     'telemetry.refresh': {
       input: { forceRescan?: boolean; sourceFilter?: SourceFilter } | undefined
-      output: CapsuleDashboardState
+      output: PulseDashboardState
     }
     'telemetry.selectSession': {
       input: { sessionId: string | null; sourceFilter?: SourceFilter }
-      output: CapsuleDashboardState
+      output: PulseDashboardState
     }
     'telemetry.updateSetting': {
-      input: { key: keyof CapsuleSettings; value: JsonValue; sourceFilter?: SourceFilter }
-      output: CapsuleDashboardState
+      input: { key: keyof PulseSettings; value: JsonValue; sourceFilter?: SourceFilter }
+      output: PulseDashboardState
     }
     'telemetry.exportUsage': {
       input: { format: 'json' | 'csv'; sourceFilter?: SourceFilter }
@@ -246,6 +264,6 @@ declare module 'orca' {
   }
 
   interface PluginPanelEvents {
-    'telemetry.updated': CapsuleDashboardState
+    'telemetry.updated': PulseDashboardState
   }
 }

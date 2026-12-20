@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
-  "id": "ai-chat-capsule",
-  "name": "AI Chat Capsule",
+  "id": "orca-token-pulse",
+  "name": "Orca Token Pulse",
   "version": "0.1.0",
   "description": "Real-time context window, cache hit ratio, token speed, TTFT, read/write ratio, and daily per-model token usage monitor for Orca.",
   "license": "MIT",
@@ -14,8 +14,8 @@
   "contributes": {
     "panels": [
       {
-        "id": "capsule",
-        "title": "Token Capsule",
+        "id": "pulse",
+        "title": "Orca Token Pulse",
         "icon": "gauge",
         "entry": "panel/index.html",
         "ui": "html",
@@ -24,29 +24,29 @@
     ],
     "statusBarItems": [
       {
-        "id": "capsule-context",
+        "id": "pulse-context",
         "text": "Cache --",
         "icon": "gauge",
         "tone": "neutral",
-        "tooltip": "AI Chat Capsule: Cache hit ratio, compaction count & session total tokens",
+        "tooltip": "Orca Token Pulse: Context window, cache hit ratio, compaction count & session total tokens",
         "alignment": "right",
         "command": "toggleSidebar"
       },
       {
-        "id": "capsule-perf",
+        "id": "pulse-perf",
         "text": "-- tok/s · TTFT --",
         "icon": "zap",
         "tone": "neutral",
-        "tooltip": "AI Chat Capsule: Token speed, TTFT & connection alerts",
+        "tooltip": "Orca Token Pulse: Token speed, TTFT & connection alerts",
         "alignment": "right",
         "command": "toggleSidebar"
       },
       {
-        "id": "capsule-daily",
+        "id": "pulse-daily",
         "text": "Today --",
         "icon": "bar-chart-3",
         "tone": "neutral",
-        "tooltip": "AI Chat Capsule: Today's token usage by model",
+        "tooltip": "Orca Token Pulse: Token usage totals & breakdown",
         "alignment": "right",
         "command": "toggleSidebar"
       }
@@ -54,16 +54,16 @@
     "commands": [
       {
         "id": "toggleSidebar",
-        "title": "AI Chat Capsule: Toggle Right Sidebar",
+        "title": "Orca Token Pulse: Toggle Right Sidebar",
         "action": "sidebar.right.toggle"
       },
       {
         "id": "refreshTelemetry",
-        "title": "AI Chat Capsule: Refresh Telemetry"
+        "title": "Orca Token Pulse: Refresh Telemetry"
       },
       {
         "id": "rescanUsageHistory",
-        "title": "AI Chat Capsule: Rescan All Usage History"
+        "title": "Orca Token Pulse: Rescan All Usage History"
       }
     ],
     "events": [
@@ -81,7 +81,7 @@
       {
         "key": "language",
         "title": "Display Language / 显示语言",
-        "description": "Language for the Token Capsule panel and status bar labels.",
+        "description": "Language for the Orca Token Pulse panel and status bar labels.",
         "type": "string",
         "default": "auto",
         "enum": ["auto", "zh-CN", "en"],
@@ -89,24 +89,63 @@
       },
       {
         "key": "showStatusContext",
-        "title": "Status bar: Cache capsule",
-        "description": "Show latest/session cache hit ratio, compaction count, and total session tokens in the status bar (color reflects cache freshness and errors).",
+        "title": "Status bar: Context & Cache item",
+        "description": "Show configurable context window, cache hit ratio, compaction count, and session metrics in the status bar.",
         "type": "boolean",
         "default": true
       },
       {
         "key": "showStatusPerf",
-        "title": "Status bar: Speed & TTFT capsule",
-        "description": "Show latest token speed, TTFT, and disconnect/retry alerts in the status bar.",
+        "title": "Status bar: Speed & Latency item",
+        "description": "Show configurable token speed, TTFT, duration, and disconnect/retry alerts in the status bar.",
         "type": "boolean",
         "default": true
       },
       {
         "key": "showStatusDaily",
-        "title": "Status bar: Today's usage capsule",
-        "description": "Show today's total token usage across models in the status bar.",
+        "title": "Status bar: Usage Totals item",
+        "description": "Show configurable daily, weekly, monthly, and all-time token usage metrics in the status bar.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "statusContextElements",
+        "title": "Status bar: Context & Cache elements",
+        "description": "Ordered comma-separated element IDs for the Context & Cache item. Use the panel Settings tab to customize visually.",
+        "type": "string",
+        "default": "latestCache,sessionCache,compaction,sessionTokens"
+      },
+      {
+        "key": "statusPerfElements",
+        "title": "Status bar: Speed & Latency elements",
+        "description": "Ordered comma-separated element IDs for the Speed & Latency item. Use the panel Settings tab to customize visually.",
+        "type": "string",
+        "default": "alerts,tps,ttft"
+      },
+      {
+        "key": "statusDailyElements",
+        "title": "Status bar: Usage Totals elements",
+        "description": "Ordered comma-separated element IDs for the Usage Totals item. Use the panel Settings tab to customize visually.",
+        "type": "string",
+        "default": "todayTotal,todayCachePct"
+      },
+      {
+        "key": "statusSeparator",
+        "title": "Status bar: Element separator",
+        "description": "Delimiter placed between elements inside each status bar item.",
+        "type": "string",
+        "default": "dot",
+        "enum": ["dot", "pipe", "slash", "space"],
+        "enumLabels": ["Dot ( · )", "Pipe ( | )", "Slash ( / )", "Space (   )"]
+      },
+      {
+        "key": "contextToneMode",
+        "title": "Status bar: Context & Cache color mode",
+        "description": "Which signal drives the highlight color of the Context & Cache status bar item.",
+        "type": "string",
+        "default": "cache",
+        "enum": ["cache", "none"],
+        "enumLabels": ["Cache freshness", "Alerts only"]
       },
       {
         "key": "includeAgyOrca",
@@ -142,24 +181,6 @@
         "description": "Retain recorded daily per-model token totals in plugin storage even after a conversation file is deleted.",
         "type": "boolean",
         "default": true
-      },
-      {
-        "key": "contextWarnPct",
-        "title": "Context warning threshold (%)",
-        "description": "Highlight context usage warnings in the panel when usage reaches this percentage.",
-        "type": "integer",
-        "default": 75,
-        "minimum": 1,
-        "maximum": 98
-      },
-      {
-        "key": "contextCriticalPct",
-        "title": "Context critical threshold (%)",
-        "description": "Highlight critical context usage in the panel when usage reaches this percentage.",
-        "type": "integer",
-        "default": 90,
-        "minimum": 2,
-        "maximum": 99
       },
       {
         "key": "cacheWarnMin",

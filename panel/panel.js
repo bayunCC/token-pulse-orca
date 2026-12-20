@@ -26,8 +26,45 @@ const ui = {
   chartPeriod: 'day',
   chartShift: 0,
   langOverride: null,
+  expandedGroups: new Set(),
   state: null,
   activeTipTarget: null,
+}
+
+const GROUP_META = {
+  context: { toggleKey: 'showStatusContext', elementsKey: 'statusContextElements', itemId: 'pulse-context' },
+  perf: { toggleKey: 'showStatusPerf', elementsKey: 'statusPerfElements', itemId: 'pulse-perf' },
+  daily: { toggleKey: 'showStatusDaily', elementsKey: 'statusDailyElements', itemId: 'pulse-daily' },
+}
+
+const GROUP_ORDER = ['context', 'perf', 'daily']
+
+function getGroupElements(state, group) {
+  const key = GROUP_META[group]?.elementsKey
+  const raw = key ? state?.settings?.[key] : ''
+  if (typeof raw !== 'string') return []
+  return raw.split(',').map(s => s.trim()).filter(Boolean)
+}
+
+function sameElementOrder(a, b) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function renderStatusIcon(icon, color = 'currentColor') {
+  if (icon === 'zap') {
+    return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="9 1.5 2.5 9.5 8 9.5 7 14.5 13.5 6.5 8 6.5 9 1.5"/></svg>`
+  }
+  if (icon === 'bar-chart-3') {
+    return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round"><line x1="3.5" y1="13" x2="3.5" y2="8"/><line x1="8" y1="13" x2="8" y2="3.5"/><line x1="12.5" y1="13" x2="12.5" y2="6"/></svg>`
+  }
+  if (icon === 'warning') {
+    return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2L1.5 13.5h13L8 2z"/><line x1="8" y1="6.5" x2="8" y2="9.5"/><circle cx="8" cy="11.6" r="0.6" fill="${color}"/></svg>`
+  }
+  return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round"><path d="M3 11.5a5.5 5.5 0 1 1 10 0"/><line x1="8" y1="10.5" x2="10.8" y2="7.2"/></svg>`
 }
 
 function getLang(state) {
@@ -133,29 +170,19 @@ function renderContextAndPerfCard(state, t) {
     groups: [[
       { label: t.cacheRead, value: fmtExact(ctx.cachedIn) },
       { label: t.uncachedIn, value: fmtExact(ctx.uncachedIn) },
-      { label: t.cachePct + ' (Session)', value: fmtPct(ratios.sessionCacheHitPct, 1) },
+      { label: `${t.cachePct} (${t.cacheSessLabel})`, value: fmtPct(ratios.sessionCacheHitPct, 1) },
       { label: t.cacheMisses, value: String(s.cacheMissCount) },
       ...(!hideIdleAge ? [{ label: t.lastActive, value: fmtAge(s.lastStepEpochMs) }] : []),
     ]],
   })
 
-  const usedPctNum = ctx.usedPct !== null ? Math.round(ctx.usedPct) : null
-  const pctClass = usedPctNum !== null && usedPctNum >= settings.contextCriticalPct
-    ? 'danger'
-    : usedPctNum !== null && usedPctNum >= settings.contextWarnPct
-      ? 'warn'
-      : ''
-
-  const scaleSeg = val => {
-    if (ctx.maxContextTokens > 0) return Math.min(100, (val / ctx.maxContextTokens) * 100)
-    return ctx.contextTokens > 0 ? (val / ctx.contextTokens) * 100 : 0
-  }
+  const scaleSeg = val => (ctx.contextTokens > 0 ? Math.min(100, (val / ctx.contextTokens) * 100) : 0)
 
   const ctxItems = [
-    { key: 'turn0', label: t.turn0, val: ctx.turn0Tokens, color: '#d4940a', pLim: ctx.turn0PctOfLimit, pUsed: ctx.turn0PctOfUsed, note: t.turn0Tip },
-    { key: 'read', label: t.read, val: ctx.readTokens, color: '#388bfd', pLim: ctx.readPctOfLimit, pUsed: ctx.readPctOfUsed, note: t.readTip },
-    { key: 'think', label: t.think, val: ctx.totalThinkingTokens, color: '#00b386', pLim: ctx.thinkPctOfLimit, pUsed: ctx.thinkPctOfUsed, note: t.thinkTip },
-    { key: 'write', label: t.write, val: ctx.totalOutputTokens, color: '#e86a24', pLim: ctx.writePctOfLimit, pUsed: ctx.writePctOfUsed, note: t.writeTip },
+    { key: 'turn0', label: t.turn0, val: ctx.turn0Tokens, color: '#d4940a', pUsed: ctx.turn0PctOfUsed, note: t.turn0Tip },
+    { key: 'read', label: t.read, val: ctx.readTokens, color: '#388bfd', pUsed: ctx.readPctOfUsed, note: t.readTip },
+    { key: 'think', label: t.think, val: ctx.totalThinkingTokens, color: '#00b386', pUsed: ctx.thinkPctOfUsed, note: t.thinkTip },
+    { key: 'write', label: t.write, val: ctx.totalOutputTokens, color: '#e86a24', pUsed: ctx.writePctOfUsed, note: t.writeTip },
   ]
 
   const perfTipSpec = {
@@ -188,7 +215,7 @@ function renderContextAndPerfCard(state, t) {
   const rwText = ratios.readToWriteRatio !== null ? `${ratios.readToWriteRatio.toFixed(1)}:1` : '—'
   const newRwText = ratios.uncachedToWriteRatio !== null ? `${ratios.uncachedToWriteRatio.toFixed(1)}:1` : '—'
   const rwTipId = registerTip({
-    title: 'Read / Write',
+    title: t.rwTitle,
     meta: `R:W ${rwText}`,
     groups: [
       [
@@ -207,7 +234,7 @@ function renderContextAndPerfCard(state, t) {
     ],
   })
 
-  const compPrefix = ctx.compactionCount > 0 ? `${ctx.compactionCount} ${t.compSuffix} · ` : ''
+  const compLabel = ctx.compactionCount > 0 ? `${ctx.compactionCount} ${t.compSuffix}` : ''
   const err = s.requestError
   const errKind = err?.kind || 'none'
   const errVisible = ['network_error', 'request_timeout', 'rate_limited', 'quota_exhausted', 'service_unavailable', 'auth_error', 'unknown'].includes(errKind)
@@ -267,8 +294,8 @@ function renderContextAndPerfCard(state, t) {
       </div>
 
       <div class="summary-row">
-        <span class="used-pct ${pctClass}"><b>${usedPctNum !== null ? usedPctNum + '%' : '--'}</b> ${escapeHtml(t.used)}</span>
-        <span class="used-fraction mono">${escapeHtml(compPrefix)}${fmtTokens(ctx.contextTokens)} / ${ctx.maxContextTokens > 0 ? fmtTokens(ctx.maxContextTokens) : '--'}</span>
+        <span class="used-pct"><b>${fmtTokens(ctx.contextTokens)}</b> ${escapeHtml(t.contextTokensLabel)}</span>
+        ${compLabel ? `<span class="used-fraction mono">${escapeHtml(compLabel)}</span>` : ''}
       </div>
 
       <div class="progress-track">
@@ -281,8 +308,7 @@ function renderContextAndPerfCard(state, t) {
             title: c.label,
             total: `${fmtExact(c.val)} tokens`,
             groups: [[
-              { label: 'Context share', value: fmtPct(c.pUsed, 1) },
-              ...(c.pLim !== null ? [{ label: 'Limit share', value: fmtPct(c.pLim, 1) }] : []),
+              { label: t.contextShare, value: fmtPct(c.pUsed, 1) },
             ]],
             notes: [c.note],
           })
@@ -326,7 +352,8 @@ function renderContextAndPerfCard(state, t) {
       <div class="rw-strip" data-tip="${rwTipId}">
         <div class="rw-meta mono">
           <span>${escapeHtml(t.rwTotalShort)} <b>${rwText}</b> (${fmtPct(ratios.readSharePct, 0)}/${fmtPct(ratios.writeSharePct, 0)})</span>
-          <span>${escapeHtml(t.rwNewShort)} <b>${newRwText}</b> · ${escapeHtml(t.rwOutShort)} <b>${ratios.replySharePct !== null ? `${Math.round(ratios.replySharePct)}/${Math.round(ratios.thinkingSharePct)}` : '—'}</b></span>
+          <span>${escapeHtml(t.rwNewShort)} <b>${newRwText}</b></span>
+          <span>${escapeHtml(t.rwOutShort)} <b>${ratios.replySharePct !== null ? `${Math.round(ratios.replySharePct)}/${Math.round(ratios.thinkingSharePct)}` : '—'}</b></span>
         </div>
         <div class="rw-bar">
           <div style="width:${(ratios.readSharePct ?? 0).toFixed(2)}%;background:#388bfd"></div>
@@ -458,6 +485,86 @@ function renderStatisticsTab(state, t, lang) {
   `
 }
 
+function renderStatusGroupBuilder(state, group, t) {
+  const s = state.settings
+  const meta = GROUP_META[group]
+  const masterOn = Boolean(s[meta.toggleKey])
+  const activeIds = getGroupElements(state, group)
+  const catalog = state.statusBar?.catalog?.[group] || []
+  const presets = state.statusBar?.presets?.[group] || []
+  const preview = (state.statusBar?.previews || []).find(p => p.group === group)
+  const expanded = ui.expandedGroups.has(group)
+  const activeSet = new Set(activeIds)
+
+  const tone = preview?.tone || 'neutral'
+  const previewText = activeIds.length > 0 ? (preview?.text || '—') : t.previewEmpty
+  const previewTipId = preview?.tooltip
+    ? registerTip({ title: t[`statusGroup_${group}`], prose: preview.tooltip })
+    : ''
+
+  const presetButtons = presets.map(preset => {
+    const isMatch = sameElementOrder(activeIds, preset.elements)
+    const label = t[`preset_${preset.id}`] || preset.id
+    return `<button type="button" class="sb-preset-btn" data-sb-preset="${escapeHtml(preset.id)}" data-sb-group="${group}" aria-pressed="${isMatch}">${escapeHtml(label)}</button>`
+  }).join('')
+
+  const orderChips = activeIds.map((id, idx) => {
+    const label = t[`el_${id}`] || id
+    const tipId = registerTip({ title: label, prose: t[`elTip_${id}`] || id })
+    return `
+      <span class="sb-order-chip" tabindex="0" data-sb-drag="1" data-sb-index="${idx}" data-sb-group="${group}" data-sb-id="${escapeHtml(id)}" data-tip="${tipId}">
+        <span class="sb-grip" aria-hidden="true">⋮⋮</span>
+        <span class="sb-order-label">${escapeHtml(label)}</span>
+        <button type="button" class="sb-chip-act sb-chip-rm" data-sb-remove="${escapeHtml(id)}" data-sb-group="${group}" aria-label="${escapeHtml(t.removeEl)}">×</button>
+      </span>
+    `
+  }).join('')
+
+  const catalogChips = catalog.map(item => {
+    const isOn = activeSet.has(item.id)
+    const label = t[`el_${item.id}`] || item.id
+    const tipId = registerTip({ title: label, prose: t[`elTip_${item.id}`] || item.id })
+    return `<button type="button" class="sb-el-chip" data-sb-toggle="${escapeHtml(item.id)}" data-sb-group="${group}" aria-pressed="${isOn}" data-tip="${tipId}"><span class="sb-el-mark">${isOn ? '✓' : '+'}</span><span>${escapeHtml(label)}</span></button>`
+  }).join('')
+
+  return `
+    <div class="sb-group">
+      <div class="sb-group-head">
+        <div class="sb-group-title-wrap">
+          <span class="sb-group-title">${escapeHtml(t[`statusGroup_${group}`])}</span>
+          <span class="sb-count mono">${activeIds.length}/${catalog.length}</span>
+        </div>
+        <input type="checkbox" data-setting="${meta.toggleKey}" ${masterOn ? 'checked' : ''} />
+      </div>
+
+      <div class="sb-preview ${masterOn && activeIds.length > 0 ? '' : 'is-off'}" data-tone="${tone}" ${previewTipId ? `data-tip="${previewTipId}"` : ''}>
+        <span class="sb-tone-dot" data-tone="${tone}"></span>
+        <span class="sb-preview-ico">${renderStatusIcon(preview?.icon || 'gauge')}</span>
+        <span class="sb-preview-text mono">${escapeHtml(previewText)}</span>
+      </div>
+
+      <div class="sb-preset-row">
+        <div class="sb-presets">${presetButtons}</div>
+        <button type="button" class="sb-expand-btn" data-sb-expand="${group}" aria-expanded="${expanded}">
+          ${escapeHtml(expanded ? t.collapseBtn : t.customizeBtn)} ${expanded ? '▴' : '▾'}
+        </button>
+      </div>
+
+      ${expanded ? `
+        <div class="sb-drawer">
+          ${activeIds.length > 0 ? `
+            <div class="sb-sub-label">${escapeHtml(t.orderLabel)}</div>
+            <div class="sb-order-list">${orderChips}</div>
+          ` : ''}
+          <div class="sb-sub-label">${escapeHtml(t.elementsLabel)}</div>
+          <div class="sb-el-grid">${catalogChips}</div>
+          ${group === 'context' ? `<div class="sb-el-hint">${escapeHtml(t.contextHint)}</div>` : ''}
+        </div>
+      ` : ''}
+    </div>
+  `
+}
+
 function renderSettingsTab(state, t) {
   const s = state.settings
   const toggleRow = (key, label, checked) => `
@@ -472,6 +579,12 @@ function renderSettingsTab(state, t) {
       <input type="number" class="num-input mono" data-setting="${key}" value="${val}" min="${min}" max="${max}" />
     </div>
   `
+  const seps = [
+    ['dot', t.sepDot],
+    ['pipe', t.sepPipe],
+    ['slash', t.sepSlash],
+    ['space', t.sepSpace],
+  ]
 
   return `
     <div class="ag-card">
@@ -484,9 +597,26 @@ function renderSettingsTab(state, t) {
           <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
         </select>
       </div>
-      ${toggleRow('showStatusContext', t.statusCtxLabel, s.showStatusContext)}
-      ${toggleRow('showStatusPerf', t.statusPerfLabel, s.showStatusPerf)}
-      ${toggleRow('showStatusDaily', t.statusDailyLabel, s.showStatusDaily)}
+      <div class="setting-row">
+        <span class="setting-label">${escapeHtml(t.separatorLabel)}</span>
+        <span class="usage-seg" role="group">
+          ${seps.map(([id, lbl]) => `<button type="button" data-sep="${id}" aria-pressed="${s.statusSeparator === id}">${escapeHtml(lbl)}</button>`).join('')}
+        </span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">${escapeHtml(t.toneModeLabel)}</span>
+        <select class="session-select" style="flex:0 0 auto;width:auto;" data-setting="contextToneMode">
+          <option value="cache" ${s.contextToneMode === 'cache' ? 'selected' : ''}>${escapeHtml(t.toneCache)}</option>
+          <option value="none" ${s.contextToneMode === 'none' ? 'selected' : ''}>${escapeHtml(t.toneNone)}</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="ag-card">
+      <div class="setting-section-title">${escapeHtml(t.statusBuilderTitle)}</div>
+      <div class="sb-groups">
+        ${GROUP_ORDER.map(group => renderStatusGroupBuilder(state, group, t)).join('')}
+      </div>
     </div>
 
     <div class="ag-card">
@@ -500,8 +630,6 @@ function renderSettingsTab(state, t) {
 
     <div class="ag-card">
       <div class="setting-section-title">${escapeHtml(t.settingThresholds)}</div>
-      ${numRow('contextWarnPct', t.ctxWarnPct, s.contextWarnPct, 1, 98)}
-      ${numRow('contextCriticalPct', t.ctxCritPct, s.contextCriticalPct, 2, 99)}
       ${numRow('cacheWarnMin', t.cacheWarnMin, s.cacheWarnMin, 1, 998)}
       ${numRow('cacheColdMin', t.cacheColdMin, s.cacheColdMin, 2, 999)}
       ${numRow('pollIntervalSec', t.pollSec, s.pollIntervalSec, 1, 60)}
@@ -512,20 +640,26 @@ function renderSettingsTab(state, t) {
   `
 }
 
-function render() {
+function render(force = false) {
   const state = ui.state
   const lang = getLang(state)
   const t = I18N[lang] || I18N['zh-CN']
   if (!state) {
-    app.innerHTML = `<div class="loading-box">${escapeHtml('AI Chat Capsule…')}</div>`
+    app.innerHTML = `<div class="loading-box">${escapeHtml('Orca Token Pulse…')}</div>`
     return
   }
 
-  const activeEl = document.activeElement
-  const editingControl = activeEl && app.contains(activeEl) && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT')
-  if (editingControl && ui.tab === 'settings') return
+  if (!force) {
+    const activeEl = document.activeElement
+    const editingInput =
+      activeEl &&
+      app.contains(activeEl) &&
+      (activeEl.tagName === 'SELECT' || (activeEl.tagName === 'INPUT' && activeEl.type !== 'checkbox'))
+    if (editingInput && ui.tab === 'settings') return
+  }
 
   const scrollY = window.scrollY
+  clearDragState()
   hideTooltip()
   tipRegistry.clear()
   tipCounter = 0
@@ -555,6 +689,17 @@ async function fetchState(forceRescan = false) {
   }
 }
 
+async function updateGroupElements(group, ids) {
+  const meta = GROUP_META[group]
+  if (!meta) return
+  ui.state = await orca.plugin.request('telemetry.updateSetting', {
+    key: meta.elementsKey,
+    value: ids.join(','),
+    sourceFilter: ui.sourceFilter,
+  })
+  render(true)
+}
+
 app.addEventListener('click', async (ev) => {
   const target = ev.target
   if (!(target instanceof Element)) return
@@ -562,7 +707,66 @@ app.addEventListener('click', async (ev) => {
   const tabBtn = target.closest('[data-tab]')
   if (tabBtn) {
     ui.tab = tabBtn.getAttribute('data-tab') || 'stats'
-    render()
+    render(true)
+    return
+  }
+
+  const expandBtn = target.closest('[data-sb-expand]')
+  if (expandBtn) {
+    const group = expandBtn.getAttribute('data-sb-expand')
+    if (group) {
+      if (ui.expandedGroups.has(group)) ui.expandedGroups.delete(group)
+      else ui.expandedGroups.add(group)
+      render(true)
+    }
+    return
+  }
+
+  const sepBtn = target.closest('[data-sep]')
+  if (sepBtn) {
+    const sep = sepBtn.getAttribute('data-sep')
+    if (sep) {
+      ui.state = await orca.plugin.request('telemetry.updateSetting', {
+        key: 'statusSeparator',
+        value: sep,
+        sourceFilter: ui.sourceFilter,
+      })
+      render(true)
+    }
+    return
+  }
+
+  const presetBtn = target.closest('[data-sb-preset]')
+  if (presetBtn) {
+    const group = presetBtn.getAttribute('data-sb-group')
+    const presetId = presetBtn.getAttribute('data-sb-preset')
+    const preset = (ui.state?.statusBar?.presets?.[group] || []).find(p => p.id === presetId)
+    if (group && preset) {
+      await updateGroupElements(group, preset.elements)
+    }
+    return
+  }
+
+  const toggleElBtn = target.closest('[data-sb-toggle]')
+  if (toggleElBtn) {
+    const group = toggleElBtn.getAttribute('data-sb-group')
+    const id = toggleElBtn.getAttribute('data-sb-toggle')
+    if (group && id) {
+      const curr = getGroupElements(ui.state, group)
+      const next = curr.includes(id) ? curr.filter(x => x !== id) : [...curr, id]
+      await updateGroupElements(group, next)
+    }
+    return
+  }
+
+  const rmBtn = target.closest('[data-sb-remove]')
+  if (rmBtn) {
+    const group = rmBtn.getAttribute('data-sb-group')
+    const id = rmBtn.getAttribute('data-sb-remove')
+    if (group && id) {
+      const next = getGroupElements(ui.state, group).filter(x => x !== id)
+      await updateGroupElements(group, next)
+    }
     return
   }
 
@@ -660,11 +864,172 @@ app.addEventListener('change', async (ev) => {
       value: val,
       sourceFilter: ui.sourceFilter,
     })
-    render()
+    render(true)
   }
 })
 
+let dragState = null
+
+function clearDropMarks(listEl) {
+  if (!listEl) return
+  for (const el of listEl.querySelectorAll('.is-drop-before, .is-drop-after')) {
+    el.classList.remove('is-drop-before', 'is-drop-after')
+  }
+}
+
+function clearDragState() {
+  if (!dragState) return
+  clearDropMarks(dragState.listEl)
+  dragState.originChip?.classList.remove('is-dragging')
+  dragState.ghostEl?.remove()
+  document.body.classList.remove('sb-dragging-active')
+  dragState = null
+}
+
+function computeDropTarget(listEl, clientX, clientY) {
+  const chips = [...listEl.querySelectorAll('.sb-order-chip')]
+  if (chips.length === 0) return null
+  const items = chips.map((el, index) => ({ el, index, rect: el.getBoundingClientRect() }))
+  let candidates = items.filter(it => clientY >= it.rect.top - 6 && clientY <= it.rect.bottom + 6)
+  if (candidates.length === 0) {
+    let bestRowDist = Infinity
+    for (const it of items) {
+      const cy = it.rect.top + it.rect.height / 2
+      const dist = Math.abs(clientY - cy)
+      if (dist < bestRowDist) bestRowDist = dist
+    }
+    candidates = items.filter(it => Math.abs(clientY - (it.rect.top + it.rect.height / 2)) <= bestRowDist + 10)
+  }
+  let closest = candidates[0]
+  let bestDist = Infinity
+  for (const it of candidates) {
+    const cx = it.rect.left + it.rect.width / 2
+    const dist = Math.abs(clientX - cx)
+    if (dist < bestDist) {
+      bestDist = dist
+      closest = it
+    }
+  }
+  const placeAfter = clientX > closest.rect.left + closest.rect.width / 2
+  return { ...closest, placeAfter }
+}
+
+app.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0) return
+  const target = ev.target
+  if (!(target instanceof Element)) return
+  if (target.closest('.sb-chip-rm')) return
+  const chip = target.closest('.sb-order-chip[data-sb-drag]')
+  if (!chip) return
+  const listEl = chip.closest('.sb-order-list')
+  if (!listEl) return
+  const group = chip.getAttribute('data-sb-group')
+  const id = chip.getAttribute('data-sb-id')
+  const fromIndex = Number(chip.getAttribute('data-sb-index'))
+  if (!group || !id || !Number.isInteger(fromIndex)) return
+
+  clearDragState()
+  dragState = {
+    pointerId: ev.pointerId,
+    group,
+    id,
+    fromIndex,
+    listEl,
+    originChip: chip,
+    ghostEl: null,
+    startX: ev.clientX,
+    startY: ev.clientY,
+    active: false,
+    insertAt: fromIndex,
+  }
+  try {
+    chip.setPointerCapture(ev.pointerId)
+  } catch {
+    // Capture optional.
+  }
+})
+
+app.addEventListener('pointermove', (ev) => {
+  if (!dragState || ev.pointerId !== dragState.pointerId) return
+  if (!dragState.active) {
+    const dx = ev.clientX - dragState.startX
+    const dy = ev.clientY - dragState.startY
+    if (dx * dx + dy * dy < 16) return
+    dragState.active = true
+    hideTooltip()
+    dragState.originChip.classList.add('is-dragging')
+    document.body.classList.add('sb-dragging-active')
+    const ghost = document.createElement('div')
+    ghost.className = 'sb-drag-ghost'
+    const labelText = dragState.originChip.querySelector('.sb-order-label')?.textContent || dragState.id
+    ghost.textContent = labelText
+    document.body.appendChild(ghost)
+    dragState.ghostEl = ghost
+  }
+
+  if (dragState.ghostEl) {
+    dragState.ghostEl.style.left = `${Math.round(ev.clientX + 10)}px`
+    dragState.ghostEl.style.top = `${Math.round(ev.clientY - 12)}px`
+  }
+  clearDropMarks(dragState.listEl)
+  const hit = computeDropTarget(dragState.listEl, ev.clientX, ev.clientY)
+  if (hit) {
+    hit.el.classList.add(hit.placeAfter ? 'is-drop-after' : 'is-drop-before')
+    dragState.insertAt = hit.placeAfter ? hit.index + 1 : hit.index
+  }
+})
+
+async function finishDrag(ev) {
+  if (!dragState || (ev && ev.pointerId !== dragState.pointerId)) return
+  const st = dragState
+  clearDragState()
+  if (!st.active) return
+  const adjusted = st.insertAt > st.fromIndex ? st.insertAt - 1 : st.insertAt
+  if (adjusted === st.fromIndex) return
+  const next = [...getGroupElements(ui.state, st.group)]
+  if (st.fromIndex < 0 || st.fromIndex >= next.length) return
+  const [moved] = next.splice(st.fromIndex, 1)
+  next.splice(Math.max(0, Math.min(next.length, adjusted)), 0, moved)
+  await updateGroupElements(st.group, next)
+}
+
+app.addEventListener('pointerup', (ev) => {
+  void finishDrag(ev)
+})
+
+app.addEventListener('pointercancel', () => {
+  clearDragState()
+})
+
+app.addEventListener('keydown', async (ev) => {
+  if (ev.key === 'Escape' && dragState) {
+    clearDragState()
+    return
+  }
+  if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return
+  const target = ev.target
+  if (!(target instanceof Element)) return
+  const chip = target.closest('.sb-order-chip[data-sb-drag]')
+  if (!chip) return
+  const group = chip.getAttribute('data-sb-group')
+  const id = chip.getAttribute('data-sb-id')
+  if (!group || !id) return
+  const delta = ev.key === 'ArrowLeft' ? -1 : 1
+  const next = [...getGroupElements(ui.state, group)]
+  const idx = next.indexOf(id)
+  const swapIdx = idx + delta
+  if (idx < 0 || swapIdx < 0 || swapIdx >= next.length) return
+  ev.preventDefault()
+  const tmp = next[idx]
+  next[idx] = next[swapIdx]
+  next[swapIdx] = tmp
+  await updateGroupElements(group, next)
+  const refocused = app.querySelector(`.sb-order-chip[data-sb-group="${group}"][data-sb-id="${id}"]`)
+  if (refocused instanceof HTMLElement) refocused.focus()
+})
+
 app.addEventListener('mouseover', (ev) => {
+  if (dragState?.active) return
   const target = ev.target instanceof Element ? ev.target.closest('[data-tip]') : null
   if (target) showTooltipFor(target)
 })
@@ -677,7 +1042,10 @@ app.addEventListener('mouseout', (ev) => {
 })
 
 window.addEventListener('scroll', hideTooltip, true)
-window.addEventListener('blur', hideTooltip)
+window.addEventListener('blur', () => {
+  clearDragState()
+  hideTooltip()
+})
 
 orca.plugin.on('telemetry.updated', (nextState) => {
   ui.state = nextState
@@ -685,10 +1053,10 @@ orca.plugin.on('telemetry.updated', (nextState) => {
     ui.sourceFilter = nextState.usage.sourceFilter
   }
   const activeEl = document.activeElement
-  if (activeEl && (activeEl.tagName === 'SELECT' || activeEl.tagName === 'INPUT')) {
+  if (activeEl && (activeEl.tagName === 'SELECT' || (activeEl.tagName === 'INPUT' && activeEl.type !== 'checkbox'))) {
     return
   }
-  render()
+  render(false)
 })
 
 orca.on('theme', () => {

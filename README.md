@@ -1,20 +1,21 @@
-# AI Chat Capsule (`ai-chat-capsule`)
+# Orca Token Pulse (`orca-token-pulse`)
 
 **English** | [简体中文](README.zh-CN.md)
 
-> A local telemetry and token usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + live status bar capsules.
+> A local telemetry and token usage analytics plugin for **Orca**, built as a `trusted-worker` + HTML sidebar panel + customizable status bar items.
 >
 > Pure local read-only design: zero outbound network requests, no credential or account access, and no client injection.
 
 ## Features
 
-- **Status Bar Capsules (`statusBarItems`)**
-  - **Cache & Session Token Capsule**: Displays `<latestCache%/sessionCache%> · C<compactions> · Tok <sessionTotal>` (e.g. `99%/95% · C1 · Tok 73.3M`). Color reflects cache freshness/alerts (green = fresh, yellow = expiring / retrying, red = recently cold / error, neutral = idle `>= 60m` without stale timer text). Forked sessions count only post-fork token usage.
-  - **Speed, TTFT & Alert Capsule**: Latest request generation speed (`tok/s`) and `TTFT` latency, switching to highlighted warnings/errors on disconnect, timeout, `429` rate limit, retries, or slow waits.
-  - **Today Usage Capsule**: Today's total token usage and cache hit rate across active models.
+- **Customizable Status Bar Items (`statusBarItems`)**
+  - Three independently toggleable, reorderable status bar groups backed by **40 atomic base elements**, presets (`Minimal`, `Default`, `Speed+TTFT`, `Breakdown`, `Multi-period`, `Detailed`), **drag-and-drop reordering** (with `←/→` keyboard support), configurable delimiters (`·`, `|`, `/`, space), and cache color modes (`cache`, `none`), with live preview in the panel Settings tab.
+  - **Context & Cache**: Defaults to `<latestCache%/sessionCache%> · C<compactions> · Tok <sessionTotal>` (e.g. `99%/95% · C1 · Tok 73.3M`), plus optional elements (`cacheState`, `idleAge`, `cacheMiss`, `readTokens`, `writeTokens`, `thinkTokens`, `rwRatio`, `newRwRatio`, `model`, `branch`). Inaccurate provider-limit context percentages are omitted so all displayed metrics reflect real API usage. Idle `>= 60m` stays neutral with stale state/age hidden; forked sessions count only post-fork usage.
+  - **Speed & Latency**: Defaults to alerts + latest `tok/s` + `TTFT`, plus optional `decodeTps`, `avgTps`, `avgTtft`, `stream`, `duration`, `latestOut`, `latestReply`, `latestThink`, `turnDuration`, `turnReqs`.
+  - **Usage Totals**: Defaults to `Today <total> · C:<hit%>`, plus optional `todayRequests`, `todayUncached`, `todayCacheRead`, `todayCacheWrite`, `todayOutput`, `todayRwRatio`, `todayAvgTps`, `todayAvgTtft`, `weekTotal`, `monthTotal`, `allTotal`.
 - **Session Telemetry (`Statistics / 统计`)**
   - Auto-follows the focused Orca workspace and active chat tab, or manually pin any local session.
-  - **Context Window Breakdown**: Compaction-aware 4-segment breakdown (`Turn0`, `Read`, `Think`, `Write`) with token counts, `% of limit`, and `% of used`.
+  - **Context Composition**: Compaction-aware 4-segment breakdown (`turn0`, `read`, `think`, `write`) of active context tokens (without inaccurate client-overridden limit percentages).
   - **Read / Write Ratios**: Total Input (`Read`) vs Output (`Write`), Uncached New Input vs Output, and Reply vs Thinking split.
   - **Cache Ratio & Freshness**: Latest & cumulative session cache hit rate, cache read / uncached / cache write / miss counters, and idle state (stale idle ages are hidden after long inactivity).
   - **Token Speed & TTFT**: Latest `tok/s` (plus stream-only decode speed), `TTFT`, stream duration, total duration, session averages (`±σ`, min/max TTFT), current turn metrics, and recent-request trend chart.
