@@ -645,7 +645,7 @@ function render(force = false) {
   const lang = getLang(state)
   const t = I18N[lang] || I18N['zh-CN']
   if (!state) {
-    app.innerHTML = `<div class="loading-box">${escapeHtml('Orca Token Pulse…')}</div>`
+    app.innerHTML = `<div class="loading-box">${escapeHtml('Token Pulse for Orca…')}</div>`
     return
   }
 

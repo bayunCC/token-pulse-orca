@@ -353,13 +353,13 @@ export class PulseWorkerService {
             }
           }
           return {
-            filename: `orca-token-pulse-usage-${stamp}.csv`,
+            filename: `token-pulse-orca-usage-${stamp}.csv`,
             mimeType: 'text/csv;charset=utf-8',
             data: rows.join('\n') + '\n',
           }
         }
         return {
-          filename: `orca-token-pulse-usage-${stamp}.json`,
+          filename: `token-pulse-orca-usage-${stamp}.json`,
           mimeType: 'application/json;charset=utf-8',
           data: JSON.stringify(summary, null, 2) + '\n',
         }

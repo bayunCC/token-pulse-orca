@@ -1,4 +1,4 @@
-# Orca Token Pulse (`orca-token-pulse`)
+# Token Pulse for Orca (`token-pulse-orca`)
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -46,9 +46,9 @@
 Install directly in Orca:
 
 ```bash
-orca plugin install bayunCC/orca-token-pulse
+orca plugin install bayunCC/token-pulse-orca
 # Or pin a release tag:
-orca plugin install bayunCC/orca-token-pulse@v0.1.0
+orca plugin install bayunCC/token-pulse-orca@v0.2.0
 ```
 
 Because this plugin runs a `trusted-worker`, Orca will display its requested capabilities and ask you to approve its fingerprint (`--approve ap1-...`) before enabling it.

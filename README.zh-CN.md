@@ -1,4 +1,4 @@
-# Orca Token Pulse (`orca-token-pulse`)
+# Token Pulse for Orca (`token-pulse-orca`)
 
 [English](README.md) | **简体中文**
 
@@ -46,9 +46,9 @@
 直接通过 Orca 安装：
 
 ```bash
-orca plugin install bayunCC/orca-token-pulse
+orca plugin install bayunCC/token-pulse-orca
 # 或指定版本标签：
-orca plugin install bayunCC/orca-token-pulse@v0.1.0
+orca plugin install bayunCC/token-pulse-orca@v0.2.0
 ```
 
 由于插件运行 `trusted-worker`，首次安装时 Orca 会展示申请的权限并要求你确认指纹（`--approve ap1-...`）。

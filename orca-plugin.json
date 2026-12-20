@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
-  "id": "orca-token-pulse",
-  "name": "Orca Token Pulse",
-  "version": "0.1.0",
-  "description": "Real-time context window, cache hit ratio, token speed, TTFT, read/write ratio, and daily per-model token usage monitor for Orca.",
+  "id": "token-pulse-orca",
+  "name": "Token Pulse for Orca",
+  "version": "0.2.0",
+  "description": "Real-time context composition, cache hit ratio, token speed, TTFT, read/write ratio, and daily per-model token usage monitor for Orca.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.300"
@@ -15,7 +15,7 @@
     "panels": [
       {
         "id": "pulse",
-        "title": "Orca Token Pulse",
+        "title": "Token Pulse for Orca",
         "icon": "gauge",
         "entry": "panel/index.html",
         "ui": "html",
@@ -28,7 +28,7 @@
         "text": "Cache --",
         "icon": "gauge",
         "tone": "neutral",
-        "tooltip": "Orca Token Pulse: Context window, cache hit ratio, compaction count & session total tokens",
+        "tooltip": "Token Pulse for Orca: Context composition, cache hit ratio, compaction count & session total tokens",
         "alignment": "right",
         "command": "toggleSidebar"
       },
@@ -37,7 +37,7 @@
         "text": "-- tok/s · TTFT --",
         "icon": "zap",
         "tone": "neutral",
-        "tooltip": "Orca Token Pulse: Token speed, TTFT & connection alerts",
+        "tooltip": "Token Pulse for Orca: Token speed, TTFT & connection alerts",
         "alignment": "right",
         "command": "toggleSidebar"
       },
@@ -46,7 +46,7 @@
         "text": "Today --",
         "icon": "bar-chart-3",
         "tone": "neutral",
-        "tooltip": "Orca Token Pulse: Token usage totals & breakdown",
+        "tooltip": "Token Pulse for Orca: Token usage totals & breakdown",
         "alignment": "right",
         "command": "toggleSidebar"
       }
@@ -54,16 +54,16 @@
     "commands": [
       {
         "id": "toggleSidebar",
-        "title": "Orca Token Pulse: Toggle Right Sidebar",
+        "title": "Token Pulse for Orca: Toggle Right Sidebar",
         "action": "sidebar.right.toggle"
       },
       {
         "id": "refreshTelemetry",
-        "title": "Orca Token Pulse: Refresh Telemetry"
+        "title": "Token Pulse for Orca: Refresh Telemetry"
       },
       {
         "id": "rescanUsageHistory",
-        "title": "Orca Token Pulse: Rescan All Usage History"
+        "title": "Token Pulse for Orca: Rescan All Usage History"
       }
     ],
     "events": [
@@ -81,7 +81,7 @@
       {
         "key": "language",
         "title": "Display Language / 显示语言",
-        "description": "Language for the Orca Token Pulse panel and status bar labels.",
+        "description": "Language for the Token Pulse for Orca panel and status bar labels.",
         "type": "string",
         "default": "auto",
         "enum": ["auto", "zh-CN", "en"],
