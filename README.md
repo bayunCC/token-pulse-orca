@@ -46,9 +46,9 @@
 Install directly in Orca:
 
 ```bash
-orca plugin install bayunCC/ai-chat-capsule
+orca plugin install bayunCC/orca-token-pulse
 # Or pin a release tag:
-orca plugin install bayunCC/ai-chat-capsule@v0.1.0
+orca plugin install bayunCC/orca-token-pulse@v0.1.0
 ```
 
 Because this plugin runs a `trusted-worker`, Orca will display its requested capabilities and ask you to approve its fingerprint (`--approve ap1-...`) before enabling it.

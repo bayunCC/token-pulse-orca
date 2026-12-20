@@ -46,9 +46,9 @@
 直接通过 Orca 安装：
 
 ```bash
-orca plugin install bayunCC/ai-chat-capsule
+orca plugin install bayunCC/orca-token-pulse
 # 或指定版本标签：
-orca plugin install bayunCC/ai-chat-capsule@v0.1.0
+orca plugin install bayunCC/orca-token-pulse@v0.1.0
 ```
 
 由于插件运行 `trusted-worker`，首次安装时 Orca 会展示申请的权限并要求你确认指纹（`--approve ap1-...`）。
